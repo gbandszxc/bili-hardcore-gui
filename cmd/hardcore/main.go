@@ -21,6 +21,8 @@ import (
 
 type desktop struct {
 	win                           *mygo.Window
+	askExit, askLogout, exiting   bool
+	preview                       string
 	verifyIDs                     []int
 	verified, focusCode           bool
 	senior, unavailable, advanced bool
@@ -76,6 +78,18 @@ func main() {
 	}
 	mygo.App.WhenReady(func() {
 		a.win = mygo.NewWindow(mygo.WindowOptions{Title: "硬核试炼", Width: 1080, Height: 756, MinWidth: 900, MinHeight: 640, Content: ui.View(a.view)})
+		a.win.OnClose(func(event *mygo.CloseEvent) {
+			if a.requestExit() {
+				event.PreventDefault()
+				a.win.Invalidate()
+			}
+		})
+		mygo.App.OnBeforeQuit(func(event *mygo.QuitEvent) {
+			if !event.SessionEnding && a.requestExit() {
+				event.PreventDefault()
+				a.win.Invalidate()
+			}
+		})
 		a.win.OnClosed(func() {
 			if a.cancel != nil {
 				a.cancel()
@@ -128,6 +142,7 @@ func (a *desktop) start(label string, exclusive bool, work task) {
 		a.win.Update(func() {
 			a.busy = ""
 			a.progress = ""
+			a.preview = ""
 			a.cancel = nil
 			if apply != nil {
 				apply()
@@ -442,6 +457,7 @@ func (a *desktop) loop(ctx context.Context, e *core.Engine, manual bool, id int6
 			show()
 			a.busy = fmt.Sprintf("第 %d 题 · 正在作答", q.Num)
 			a.progress = ""
+			a.preview = ""
 			if isAuto {
 				a.modelStarted = time.Now()
 				a.stageStarted = a.modelStarted
@@ -455,13 +471,22 @@ func (a *desktop) loop(ctx context.Context, e *core.Engine, manual bool, id int6
 		} else {
 			entry, err = e.AutoProgress(ctx, q, func(stage string) {
 				a.win.Update(func() { a.stageStarted = time.Now(); a.progress = stage })
+			}, func(line string) {
+				a.win.Update(func() { a.preview = line })
 			})
 		}
 		if err != nil {
 			return nil, err
 		}
 		hist := slices.Clone(e.History)
-		a.win.Update(func() { a.history = hist; a.result.Score = entry.Score; a.busy = "正在取题"; a.progress = "" })
+		a.win.Update(func() {
+			a.history = hist
+			a.result.Score = entry.Score
+			a.busy = "正在取题"
+			if a.preview == "" {
+				a.progress = ""
+			}
+		})
 		if q.Num >= 100 {
 			r, err := e.B.Result(ctx)
 			return func() {

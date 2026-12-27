@@ -68,33 +68,7 @@ func (a *desktop) settingsView(c *ui.Context) {
 			}
 			small(c, "切换扫码账号", busy, func() { a.page = 0; a.login() })
 			if a.logged {
-				small(c, "退出登录", busy, func() {
-					e, err := core.Open()
-					if err != nil {
-						a.fail(err.Error())
-						return
-					}
-					release, err := core.Lock(e.Dir)
-					if err != nil {
-						a.fail(err.Error())
-						return
-					}
-					defer release()
-					if err = e.SaveAuth(bili.Auth{}); err != nil {
-						a.fail(err.Error())
-						return
-					}
-					a.question = bili.Question{}
-					a.mid = ""
-					a.logged = false
-					a.senior = false
-					a.unavailable = false
-					a.history = nil
-					a.page = 0
-					a.done = false
-					a.clearCaptcha()
-					a.notice = "已退出当前应用"
-				})
+				small(c, "退出登录", busy, func() { a.askLogout = true })
 			}
 			ui.Divider(c)
 			label(c, "保存的密钥与登录信息使用 Windows 当前用户加密。旧版配置只读保留。", 14, muted).LineHeight(1.5)
@@ -243,8 +217,41 @@ func (a *desktop) modelActivity(c *ui.Context) {
 		})
 		label(c, a.config.Model, 14, red).MaxWidth(220).NoWrap().Bold()
 		ui.Box(c).Grow(1).Height(26).Clip().Justify(ui.Center).Children(func() {
-			label(c, a.progress, 14, ink).NoWrap().Translate(0, float32(18*math.Max(0, 1-time.Since(a.stageStarted).Seconds()*5)))
+			if a.preview != "" {
+				label(c, a.preview, 14, ink).SingleLine().TruncateStart()
+			} else {
+				label(c, a.progress, 14, ink).NoWrap().Translate(0, float32(18*math.Max(0, 1-time.Since(a.stageStarted).Seconds()*5)))
+			}
 		})
 		label(c, fmt.Sprintf("%.1f 秒", elapsed), 13, muted)
 	})
+}
+
+func (a *desktop) logout() {
+	e, err := core.Open()
+	if err != nil {
+		a.fail(err.Error())
+		return
+	}
+	release, err := core.Lock(e.Dir)
+	if err != nil {
+		a.fail(err.Error())
+		return
+	}
+	defer release()
+	if err = e.SaveAuth(bili.Auth{}); err != nil {
+		a.fail(err.Error())
+		return
+	}
+	a.question = bili.Question{}
+	a.mid = ""
+	a.logged = false
+	a.senior = false
+	a.unavailable = false
+	a.history = nil
+	a.page = 0
+	a.done = false
+	a.clearCaptcha()
+	a.notice = "已退出当前应用"
+
 }

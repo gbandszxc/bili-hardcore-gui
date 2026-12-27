@@ -104,7 +104,7 @@ func ListModels(ctx context.Context, c Config) ([]string, error) {
 	}
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	data, err := request(ctx, c, u, nil)
+	data, err := request(ctx, c, u, nil, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -140,7 +140,7 @@ func TestConnection(ctx context.Context, c Config) error {
 	return errors.New("连接成功，但可用模型列表中没有所选模型")
 }
 
-func request(ctx context.Context, c Config, u *url.URL, body []byte) ([]byte, error) {
+func request(ctx context.Context, c Config, u *url.URL, body []byte, preview func(string)) ([]byte, error) {
 	method := http.MethodGet
 	if body != nil {
 		method = http.MethodPost
@@ -156,6 +156,9 @@ func request(ctx context.Context, c Config, u *url.URL, body []byte) ([]byte, er
 		req.Header.Set("Content-Type", "application/json")
 	}
 	req.Header.Set("Accept", "application/json")
+	if preview != nil {
+		req.Header.Set("Accept", "text/event-stream, application/json")
+	}
 	res, err := client.Do(req)
 	if err != nil {
 		return nil, networkError(ctx, err)
@@ -173,6 +176,9 @@ func request(ctx context.Context, c Config, u *url.URL, body []byte) ([]byte, er
 		return nil, fmt.Errorf("模型服务返回 HTTP %d，%s", res.StatusCode, hint)
 	}
 	const maxBytes = 8 << 20
+	if preview != nil && strings.Contains(strings.ToLower(res.Header.Get("Content-Type")), "text/event-stream") {
+		return readStream(ctx, io.LimitReader(res.Body, maxBytes), preview)
+	}
 	data, err := io.ReadAll(io.LimitReader(res.Body, maxBytes+1))
 	if err != nil {
 		return nil, networkError(ctx, err)
@@ -194,12 +200,16 @@ func networkError(ctx context.Context, err error) error {
 }
 
 func payload(c Config, host, prompt string) ([]byte, error) {
+	return buildPayload(c, host, prompt, false)
+}
+
+func buildPayload(c Config, host, prompt string, stream bool) ([]byte, error) {
 	extra, err := extraParams(c)
 	if err != nil {
 		return nil, err
 	}
 	model := strings.TrimSpace(c.Model)
-	body := map[string]any{"model": model, "stream": false, "messages": []map[string]string{{"role": "user", "content": prompt}}}
+	body := map[string]any{"model": model, "stream": stream, "messages": []map[string]string{{"role": "user", "content": prompt}}}
 	limit := 128
 	if c.EnableThinking {
 		limit = 4096
@@ -270,9 +280,16 @@ func Answer(ctx context.Context, c Config, question string, options, categories 
 	return AnswerWithProgress(ctx, c, question, options, categories, nil)
 }
 
-// AnswerWithProgress reports lifecycle events synchronously on the caller's
-// goroutine. Neither content nor private reasoning is forwarded to the UI.
+// AnswerWithProgress sends only lifecycle events to the caller.
 func AnswerWithProgress(ctx context.Context, c Config, question string, options, categories []string, progress func(string)) (int, error) {
+	return AnswerWithPreview(ctx, c, question, options, categories, progress, nil)
+}
+
+// Only desktop requests opt into the provider's live preview.
+func AnswerWithPreview(ctx context.Context, c Config, question string, options, categories []string, progress, preview func(string)) (int, error) {
+	if !c.EnableThinking {
+		preview = nil
+	}
 	u, err := endpoint(c)
 	if err != nil {
 		return -1, err
@@ -285,7 +302,7 @@ func AnswerWithProgress(ctx context.Context, c Config, question string, options,
 	for i, s := range options {
 		fmt.Fprintf(&p, "%d. %s\n", i+1, s)
 	}
-	body, err := payload(c, strings.ToLower(u.Hostname()), p.String())
+	body, err := buildPayload(c, strings.ToLower(u.Hostname()), p.String(), preview != nil)
 	if err != nil {
 		return -1, err
 	}
@@ -295,17 +312,11 @@ func AnswerWithProgress(ctx context.Context, c Config, question string, options,
 	if progress != nil {
 		progress("正在请求模型，等待响应")
 	}
-	data, err := request(ctx, c, u, body)
+	data, err := request(ctx, c, u, body, preview)
 	if err != nil {
 		return -1, err
 	}
-	var response struct {
-		Usage   json.RawMessage `json:"usage"`
-		Choices []struct {
-			Message      struct{ Content string }
-			FinishReason string `json:"finish_reason"`
-		}
-	}
+	var response chatReply
 	if json.Unmarshal(data, &response) != nil || len(response.Choices) == 0 {
 		return -1, errors.New("未收到有效的 Chat Completions 响应，请检查接口地址")
 	}
@@ -320,6 +331,11 @@ func AnswerWithProgress(ctx context.Context, c Config, question string, options,
 		return -1, err
 	}
 	choice := response.Choices[0]
+	if preview != nil {
+		if text := oneLine(choice.Message.thought()); text != "" {
+			preview(text)
+		}
+	}
 	if choice.FinishReason == "length" {
 		return -1, errors.New("模型输出被截断，请调整思考设置")
 	}

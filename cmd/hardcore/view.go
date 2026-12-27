@@ -5,6 +5,7 @@ import (
 	"bili-hardcore-gui/internal/bili"
 	"bili-hardcore-gui/internal/core"
 	"fmt"
+	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 	"slices"
 	"strings"
@@ -136,6 +137,7 @@ func (a *desktop) view(c *ui.Context) {
 			}
 		})
 	})
+	a.confirmations(c)
 }
 
 func (a *desktop) bannerView(c *ui.Context, title, subtitle string) {
@@ -302,4 +304,45 @@ func (a *desktop) loginView(c *ui.Context) {
 		ui.Image(c, a.qr).Size(256, 256)
 		label(c, "扫码后请在手机上确认登录", 14, muted)
 	})
+}
+
+// CLI verification closes itself on success. User-initiated closes always ask.
+func (a *desktop) requestExit() bool {
+	if a.verified || a.exiting {
+		return false
+	}
+	a.askLogout = false
+	a.askExit = true
+	return true
+}
+
+func (a *desktop) confirmations(c *ui.Context) {
+	if a.askExit {
+		msg := "已保存的设置和答题记录会保留。"
+		switch {
+		case len(a.verifyIDs) > 0:
+			msg = "退出将取消本次验证，命令行会停止等待。"
+		case a.busy != "" && a.question.ID != 0:
+			msg = "退出将停止后续作答，已发送的答案仍可能计分。"
+		case a.page == 2:
+			draft := a.draft
+			draft.APIKey = a.config.APIKey
+			if a.key != "" || a.clearKey || draft != a.config {
+				msg = "模型设置中未保存的更改会丢失。"
+			}
+		}
+		if ui.AlertDialogWith(c, &a.askExit, "确定退出硬核试炼？", msg, ui.AlertButton{Label: "继续使用"}, ui.AlertButton{Label: "确认退出", Destructive: true}) == 1 {
+			a.exiting = true
+			if a.cancel != nil {
+				a.cancel()
+			}
+			if a.win != nil {
+				mygo.App.Quit()
+			}
+		}
+	} else if a.askLogout {
+		if ui.AlertDialogWith(c, &a.askLogout, "确定退出登录？", "仅退出本应用的哔哩哔哩账号，重新登录需要扫码。", ui.AlertButton{Label: "保持登录"}, ui.AlertButton{Label: "退出账号", Destructive: true}) == 1 {
+			a.logout()
+		}
+	}
 }

@@ -223,6 +223,12 @@ func TestActivity(t *testing.T) {
 		t.Fatal(tt.Texts())
 	}
 	snap(t, tt, "activity")
+	a.preview = "模型返回的示例文字，内容超过一行时只显示最近一段。"
+	tt.Frame()
+	if !tt.HasText(a.preview) {
+		t.Fatal("preview not shown")
+	}
+	snap(t, tt, "live")
 }
 
 func TestPresetAndFuzzySearch(t *testing.T) {
@@ -249,5 +255,56 @@ func TestPresetAndFuzzySearch(t *testing.T) {
 	tt.Key(0, ui.KeyEnter)
 	if a.draft.Model != a.models[1] {
 		t.Fatal("fuzzy selection failed")
+	}
+}
+
+func TestCloseConfirmation(t *testing.T) {
+	a := fixture()
+	tt := ui.NewTester(a.view, 1080, 756)
+	if !a.requestExit() {
+		t.Fatal("close not intercepted")
+	}
+	tt.Frame()
+	snap(t, tt, "exit")
+	tt.Key(0, ui.KeyEscape)
+	if a.askExit || a.exiting {
+		t.Fatal("escape failed")
+	}
+	a.requestExit()
+	tt.Frame()
+	if err := tt.Click("继续使用"); err != nil {
+		t.Fatal(err)
+	}
+	if a.exiting || a.askExit {
+		t.Fatal("cancel failed")
+	}
+	a.requestExit()
+	tt.Frame()
+	if err := tt.Click("确认退出"); err != nil {
+		t.Fatal(err)
+	}
+	if !a.exiting || a.requestExit() {
+		t.Fatal("confirmation did not release close")
+	}
+	a.verified = true
+	a.exiting = false
+	if a.requestExit() {
+		t.Fatal("successful CLI handoff must not ask to close")
+	}
+}
+
+func TestLogoutCancel(t *testing.T) {
+	a := fixture()
+	a.page = 2
+	tt := ui.NewTester(a.view, 1080, 756)
+	if err := tt.Click("退出登录"); err != nil {
+		t.Fatal(err)
+	}
+	if !a.askLogout {
+		t.Fatal("expected logout confirmation")
+	}
+	tt.Key(0, ui.KeyEnter)
+	if !a.logged || a.askLogout {
+		t.Fatal("default action should cancel")
 	}
 }

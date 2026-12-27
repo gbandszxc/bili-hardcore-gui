@@ -107,10 +107,10 @@ func (e *Engine) Submit(ctx context.Context, q bili.Question, choice int) (Entry
 }
 
 func (e *Engine) Auto(ctx context.Context, q bili.Question) (Entry, error) {
-	return e.AutoProgress(ctx, q, nil)
+	return e.AutoProgress(ctx, q, nil, nil)
 }
 
-func (e *Engine) AutoProgress(ctx context.Context, q bili.Question, progress func(string)) (Entry, error) {
+func (e *Engine) AutoProgress(ctx context.Context, q bili.Question, progress, preview func(string)) (Entry, error) {
 	if q.Num < 1 || q.Num > 100 {
 		return Entry{}, ErrFinished
 	}
@@ -118,7 +118,7 @@ func (e *Engine) AutoProgress(ctx context.Context, q bili.Question, progress fun
 	for i, a := range q.Answers {
 		options[i] = a.Text
 	}
-	idx, err := llm.AnswerWithProgress(ctx, e.Config, q.Text, options, e.Categories, progress)
+	idx, err := llm.AnswerWithPreview(ctx, e.Config, q.Text, options, e.Categories, progress, preview)
 	if err != nil {
 		return Entry{}, err
 	}
