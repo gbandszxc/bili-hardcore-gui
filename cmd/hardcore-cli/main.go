@@ -25,14 +25,16 @@ import (
 	"github.com/skip2/go-qrcode"
 )
 
-const usage = "hardcore-cli status | models [--url URL] | check-model | login | categories | verify --categories 2,6 | prepare | start --categories 2,6 | question | submit --id N --choice 1 | run [--limit 1..100] [--model ID] [--url URL] | result | history"
+const usage = "hardcore-cli status | models [--url URL] | check-model | login | categories | verify --categories 2,6 | prepare | start --categories 2,6 | question | submit --id N --choice 1 | run [--limit 1..100] [--model ID] [--url URL] | result | history | replay [--limit 1..100] [--offset N] [--model ID] [--url LOCAL] [--thinking off|low|medium|high|max] [--preview] [--dry-run | --compare]"
 
 type options struct {
-	command         string
-	modelURL, model string
-	ids             []int
-	id              int64
-	choice, limit   int
+	command                  string
+	modelURL, model          string
+	ids                      []int
+	id                       int64
+	choice, limit, offset    int
+	thinking                 string
+	preview, dryRun, compare bool
 }
 
 func parse(args []string) (options, error) {
@@ -55,10 +57,19 @@ func parse(args []string) (options, error) {
 	case "submit":
 		fs.Int64Var(&o.id, "id", 0, "题目 ID")
 		fs.IntVar(&o.choice, "choice", 0, "选项序号")
-	case "run":
+	case "run", "replay":
 		fs.StringVar(&o.modelURL, "url", "", "本次使用的免密本地网关")
 		fs.StringVar(&o.model, "model", "", "仅本次使用的模型")
-		fs.IntVar(&o.limit, "limit", 100, "最多提交题数")
+		if o.command == "replay" {
+			fs.IntVar(&o.limit, "limit", 10, "最多回放题数")
+			fs.IntVar(&o.offset, "offset", 0, "跳过的记录数")
+			fs.StringVar(&o.thinking, "thinking", "", "思考强度")
+			fs.BoolVar(&o.preview, "preview", false, "输出模型单行预览")
+			fs.BoolVar(&o.dryRun, "dry-run", false, "查看样本，不调用模型")
+			fs.BoolVar(&o.compare, "compare", false, "只查看同组统计")
+		} else {
+			fs.IntVar(&o.limit, "limit", 100, "最多提交题数")
+		}
 	default:
 		return o, errors.New("未知命令")
 	}
@@ -89,7 +100,13 @@ func parse(args []string) (options, error) {
 		if o.id <= 0 || o.choice <= 0 {
 			return o, errors.New("请提供正整数 --id 和从 1 开始的 --choice")
 		}
-	case "run":
+	case "run", "replay":
+		if o.command == "replay" {
+			if err := validateReplay(o, fs); err != nil {
+				return o, err
+			}
+		}
+
 		if o.modelURL != "" && strings.TrimSpace(o.model) == "" {
 			return o, errors.New("指定网关时请同时提供 --model")
 		}
@@ -204,6 +221,8 @@ func (c *cli) dispatch(ctx context.Context, o options) error {
 		return c.emit("status", "本地状态", map[string]any{
 			"auth_saved": c.Auth.AccessToken != "", "model_configured": llm.Validate(c.Config) == nil,
 			"history_count": len(c.History), "categories": c.Categories})
+	case "replay":
+		return c.replay(ctx, o)
 	case "history":
 		return c.emit("history", "本地作答记录", c.History)
 	case "models":

@@ -61,12 +61,18 @@ func (a *desktop) settingsView(c *ui.Context) {
 		})
 		card(c).Width(260).Gap(16).Children(func() {
 			label(c, "账号与数据", 18, ink).Bold()
-			if a.logged {
+			if a.localOnly {
+				label(c, "本地回放，账号未同步", 14, muted)
+			} else if a.logged {
 				label(c, fmt.Sprintf("已登录  ·  Lv.%d", a.account.Level), 15, green)
 			} else {
 				label(c, "未登录", 14, muted)
 			}
-			small(c, "切换扫码账号", busy, func() { a.page = 0; a.login() })
+			if a.localOnly {
+				small(c, "同步账号", busy, a.reload)
+			} else {
+				small(c, "切换扫码账号", busy, func() { a.page = 0; a.login() })
+			}
 			if a.logged {
 				small(c, "退出登录", busy, func() { a.askLogout = true })
 			}
@@ -139,7 +145,7 @@ func (a *desktop) play(c *ui.Context) {
 	ui.Row(c).Gap(16).Children(func() {
 		if busy {
 			if a.progress != "" {
-				a.modelActivity(c)
+				a.modelActivity(c, a.config.Model)
 			} else {
 				label(c, a.busy+"…", 14, muted)
 			}
@@ -201,11 +207,18 @@ func (a *desktop) membership(c *ui.Context) {
 		} else {
 			label(c, "暂时无法获取试炼成绩", 16, muted)
 		}
-		ui.Row(c).Gap(14).MarginTop(6).Children(func() { a.resultButtons(c, "刷新状态", a.reload) })
+		ui.Row(c).Gap(14).MarginTop(6).Children(func() {
+			if len(a.history) > 0 && len(a.verifyIDs) == 0 {
+				ui.Button(c.Key("refresh"), "刷新状态").Size(132, 44).Radius(12).FontSize(15).FontWeight(600).Disabled(a.busy != "").OnClick(a.reload)
+				a.resultButtons(c, "模拟答题", a.openReplay)
+			} else {
+				a.resultButtons(c, "刷新状态", a.reload)
+			}
+		})
 	})
 }
 
-func (a *desktop) modelActivity(c *ui.Context) {
+func (a *desktop) modelActivity(c *ui.Context, model string) {
 	c.After(60 * time.Millisecond)
 	elapsed := time.Since(a.modelStarted).Seconds()
 	ui.Row(c).FillWidth().Height(44).Radius(12).Padding(0, 16).Gap(12).Background(tint).Children(func() {
@@ -215,7 +228,7 @@ func (a *desktop) modelActivity(c *ui.Context) {
 				ui.Box(c).Size(3, height).Radius(2).Background(coral)
 			}
 		})
-		label(c, a.config.Model, 14, red).MaxWidth(220).NoWrap().Bold()
+		label(c, model, 14, red).MaxWidth(220).NoWrap().Bold()
 		ui.Box(c).Grow(1).Height(26).Clip().Justify(ui.Center).Children(func() {
 			if a.preview != "" {
 				label(c, a.preview, 14, ink).SingleLine().TruncateStart()
@@ -249,6 +262,7 @@ func (a *desktop) logout() {
 	a.senior = false
 	a.unavailable = false
 	a.history = nil
+	a.replay = replayState{}
 	a.page = 0
 	a.done = false
 	a.clearCaptcha()

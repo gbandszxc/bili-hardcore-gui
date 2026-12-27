@@ -50,28 +50,41 @@ func (a *desktop) view(c *ui.Context) {
 	c.SetTheme(a.theme)
 	busy := a.busy != ""
 	ui.Column(c).Fill().Background(paper).Children(func() {
-		ui.Row(c).Height(72).Padding(0, 36).Gap(12).Background(white).BorderWidth(0, 0, 1, 0).BorderColor(line).Children(func() {
+		ui.Row(c).Height(72).Padding(0, 26).Gap(9).Background(white).BorderWidth(0, 0, 1, 0).BorderColor(line).Children(func() {
 			ui.Image(c, a.icon("logo")).Size(38, 38)
-			label(c, "硬核试炼", 21, ink).Bold().MarginRight(25)
-			for i, name := range []string{"开始试炼", "答题记录", "模型设置"} {
+			label(c, "硬核试炼", 21, ink).Bold().MarginRight(10)
+			for _, i := range []int{0, 1, replayPage, 2} {
+				name := []string{"开始试炼", "答题记录", "模型设置", "模拟答题"}[i]
+				if i == replayPage && len(a.verifyIDs) > 0 {
+					continue
+				}
 				col, bg := muted, white
 				if i == a.page {
 					col, bg = red, tint
 				}
-				item := ui.Row(c.Key(name)).Label(name).Role(ui.RoleButton).Focusable().Center().Size(104, 37).Radius(11).Cursor(ui.CursorPointer)
+				item := ui.Row(c.Key(name)).Label(name).Role(ui.RoleButton).Focusable().Center().Size(94, 37).Radius(11).Cursor(ui.CursorPointer)
 				if item.Hovered() && i != a.page {
 					bg = paper
 				}
 				item.Background(bg).OnClick(func() {
 					if a.busy == "" {
-						a.page = i
 						a.notice = ""
 						a.failed = false
+						if i == replayPage {
+							a.openReplay()
+						} else {
+							a.page = i
+							if i == 0 && a.localOnly {
+								a.reload()
+							}
+						}
 					}
 				}).Children(func() { label(c, name, 15, col).FontWeight(600) })
 			}
 			ui.Spacer(c)
-			if a.logged {
+			if a.localOnly {
+				label(c, "本地回放", 14, muted)
+			} else if a.logged {
 				if a.senior {
 					label(c, "硬核会员", 13, ui.Hex("#825017")).Bold().Padding(5, 10).Background(ui.Hex("#FFEBC4")).Radius(8)
 				} else {
@@ -90,6 +103,8 @@ func (a *desktop) view(c *ui.Context) {
 					a.records(c)
 				case 2:
 					a.settingsView(c)
+				case replayPage:
+					a.replayView(c)
 				default:
 					switch {
 					case a.qr != nil:
@@ -129,9 +144,15 @@ func (a *desktop) view(c *ui.Context) {
 				if model == "" {
 					model = "尚未配置"
 				}
-				label(c, "当前模型   "+model, 13, muted)
+				if a.page == replayPage {
+					label(c, "模拟仅调用模型服务，可能产生费用。正式成绩和模型设置保持不变。", 13, muted)
+				} else {
+					label(c, "当前模型   "+model, 13, muted)
+				}
 				ui.Spacer(c)
-				if !(a.page == 0 && (a.senior || a.unavailable)) {
+				if a.page == replayPage {
+					small(c, "刷新对比", false, a.refreshReports)
+				} else if !(a.page == 0 && (a.senior || a.unavailable)) {
 					small(c, "同步状态", false, a.reload)
 				}
 			}
@@ -322,6 +343,8 @@ func (a *desktop) confirmations(c *ui.Context) {
 		switch {
 		case len(a.verifyIDs) > 0:
 			msg = "退出将取消本次验证，命令行会停止等待。"
+		case a.page == replayPage && a.replay.running:
+			msg = "退出将停止模拟，未完成的结果可能无法保存。"
 		case a.busy != "" && a.question.ID != 0:
 			msg = "退出将停止后续作答，已发送的答案仍可能计分。"
 		case a.page == 2:

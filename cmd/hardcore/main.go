@@ -20,6 +20,8 @@ import (
 )
 
 type desktop struct {
+	replay                        replayState
+	localOnly                     bool
 	win                           *mygo.Window
 	askExit, askLogout, exiting   bool
 	preview                       string
@@ -66,6 +68,9 @@ func newDesktop() *desktop {
 
 func main() {
 	a := newDesktop()
+	if len(os.Args) == 2 && os.Args[1] == "--replay" {
+		a.page = replayPage
+	}
 	if len(os.Args) == 3 && os.Args[1] == "--verify" {
 		for _, part := range strings.Split(os.Args[2], ",") {
 			id, err := strconv.Atoi(part)
@@ -95,7 +100,11 @@ func main() {
 				a.cancel()
 			}
 		})
-		a.reload()
+		if a.page == replayPage {
+			a.loadLocalReplay()
+		} else {
+			a.reload()
+		}
 	})
 	if err := mygo.App.Run(); err != nil {
 		log.Fatal(err)
@@ -141,6 +150,7 @@ func (a *desktop) start(label string, exclusive bool, work task) {
 		}
 		a.win.Update(func() {
 			a.busy = ""
+			a.replay.running = false
 			a.progress = ""
 			a.preview = ""
 			a.cancel = nil
@@ -149,6 +159,9 @@ func (a *desktop) start(label string, exclusive bool, work task) {
 			}
 			if errors.Is(err, context.Canceled) {
 				a.notice = "已暂停，可以继续答题"
+				if a.page == replayPage {
+					a.notice = "已停止模拟，已完成的结果已保留"
+				}
 				a.failed = false
 			} else if err != nil {
 				a.fail(err.Error())
@@ -159,6 +172,7 @@ func (a *desktop) start(label string, exclusive bool, work task) {
 
 func (a *desktop) fail(msg string) { a.notice = msg; a.failed = true }
 func (a *desktop) reload() {
+	a.localOnly = false
 	a.start("正在同步账号", false, func(ctx context.Context, e *core.Engine) (change, error) {
 		logged := e.Auth.AccessToken != ""
 		var account bili.Account
@@ -185,11 +199,16 @@ func (a *desktop) reload() {
 			a.senior = senior
 			a.unavailable = blocked
 			a.config = e.Config
+			a.replay = replayState{}
 			a.selectEndpoint(e.Config.BaseURL, true)
 			a.logged = logged && account.Level > 0
 			a.account = account
 			a.mid = e.Auth.MID
 			a.history = e.History
+			if a.page == replayPage {
+				a.initReplay()
+				a.refreshReports()
+			}
 			a.result = result
 			a.hasResult = logged && errorResult == nil && account.Level > 0
 			a.categories = cats
@@ -355,6 +374,7 @@ func (a *desktop) settings(test bool) {
 		return func() {
 			a.key = ""
 			a.clearKey = false
+			a.replay = replayState{}
 			a.config = cfg
 			a.draft = cfg
 			a.draft.APIKey = ""
@@ -404,6 +424,7 @@ func (a *desktop) begin() {
 		a.win.Update(func() {
 			a.result.Score = 0
 			a.done = false
+			a.replay = replayState{}
 			a.history = nil
 			a.page = 0
 			a.question = bili.Question{}
@@ -481,6 +502,7 @@ func (a *desktop) loop(ctx context.Context, e *core.Engine, manual bool, id int6
 		hist := slices.Clone(e.History)
 		a.win.Update(func() {
 			a.history = hist
+			a.replay = replayState{}
 			a.result.Score = entry.Score
 			a.busy = "正在取题"
 			if a.preview == "" {

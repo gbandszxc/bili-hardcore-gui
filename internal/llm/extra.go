@@ -80,3 +80,26 @@ func containsCredential(value, key string) bool {
 	// against ordinary field names, e.g. a key of "a" in "temperature".
 	return key != "" && (value == key || len(key) >= 8 && strings.Contains(value, key))
 }
+
+// WithThinking applies explicit replay settings. CLI and GUI overrides have priority over the saved model parameters.
+// Drop only provider-specific thinking controls, preserving other fields.
+func (cfg Config) WithThinking(thinking string) Config {
+	if thinking == "" {
+		return cfg
+	}
+	cfg.EnableThinking = thinking != "off"
+	if cfg.EnableThinking {
+		cfg.ReasoningEffort = thinking
+	}
+	if cfg.ExtraJSON != "" {
+		var extra map[string]json.RawMessage
+		if json.Unmarshal([]byte(cfg.ExtraJSON), &extra) == nil && extra != nil {
+			for _, k := range []string{"thinking", "reasoning", "reasoning_effort", "enable_thinking"} {
+				delete(extra, k)
+			}
+			b, _ := json.Marshal(extra)
+			cfg.ExtraJSON = string(b)
+		}
+	}
+	return cfg
+}

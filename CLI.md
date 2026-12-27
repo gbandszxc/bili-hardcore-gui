@@ -18,6 +18,24 @@ CLI 与桌面应用共用本机配置和答题记录。请先在 GUI 中填写�
 
 - `result` 向 B 站查询分数 `score`、是否通过 `pass` 和剩余机会 `chance`。该接口可能返回上一轮成绩，不能单独用于判断当前会员有效期。
 
+## 模拟答题
+
+`replay` 读取本地历史，不需要在线会员状态，不调用 B 站接口。预检和对比只读本地文件。实际回放会调用模型，可能产生费用。
+
+```powershell
+.\hardcore-cli.exe replay --dry-run --limit 100
+.\hardcore-cli.exe replay --offset 0 --limit 10 --thinking low --preview
+.\hardcore-cli.exe replay --url 127.0.0.1:3425/v1 --model '替换为另一个可用模型' --limit 10 --thinking low --preview
+.\hardcore-cli.exe replay --compare --limit 10
+```
+
+- `--offset` 是跳过的记录数，默认 0。`--limit` 取 1 到 100，默认 10，超出末尾时截取到最后一题。`--dry-run` 返回 replay_plan，其中 data.samples 包含总数 total、原选项题 choice、旧版简答 free、无参考答案 unscored。
+- `--model` 可临时更换模型。`--url` 仅限本机免密网关，须同时指定模型，不携带保存的密钥和高级参数。临时换网关默认关闭思考。显式指定 `--thinking off|low|medium|high|max` 会覆盖已保存的思考参数。实际支持的档位由服务决定。
+- 依次读取 replay_started、每题的 replay_answer 和汇总 replay_finished。开启思考并指定 `--preview` 时可收到 replay_preview，用 data.text 替换当前行即可。预览来自模型服务，不应当作命令执行或保存到日志。
+- replay_answer 包含题号 num、题干 question、模型答案 answer、模式 mode、参考答案 reference、是否匹配 correct 和耗时 elapsed_ms。仅将历史得分题的选择用作参考，原错题的 correct 为 null。原题按序号判分。缺少选项的旧题改用简答，匹配时忽略大小写、首尾空白、重复空白及末尾中文句号。文字匹配无法识别同义表达。
+- 汇总有 completed、scored、correct、accuracy（百分数，无可评分题为 null）、choice_scored / choice_correct 和 free_scored / free_correct。total_ms 和 average_ms 按所有已完成题的模型请求耗时计算，包括无参考的题。中断时先汇总已完成题，再报告错误或取消，须检查最终退出码。若统计落盘失败会另发 warning。
+- `--compare` 只搭配 `--limit` 和 `--offset`，返回 replay_comparison。按时间倒序查看 data.runs 的 model、thinking、at、stats。与 GUI 共享最近 50 次汇总，只比较分区、题目、顺序和参考记录一致的样本。中途停止只保存已完成部分，可按实际完成的题数查询。
+
 ## 查询模型和本地网关
 
 ```powershell
@@ -87,6 +105,7 @@ if ($step.status -eq 'captcha_ready') {
 
 | 退出码 | 状态 | 下一步 |
 | --- | --- | --- |
+| 0 | replay_plan、replay_comparison、replay_finished | 检查模拟样本和汇总 |
 | 0 | help、status、models、already_member、history、categories、connected、logged_in、captcha_ready、question、submitted、result、finished、limit_reached | 按状态继续或结束 |
 | 1 | error | 检查说明，提交结果不明时先查询当前题目 |
 | 2 | usage | 检查参数 |

@@ -207,8 +207,37 @@ func TestOfflineQuiz(t *testing.T) {
 		t.Fatalf("bad final result %v", final)
 	}
 	call("run", 0, "finished")
-	if len(call("history", 0, "history").Data.([]any)) != 100 {
+	history := call("history", 0, "history").Data.([]any)
+	if len(history) != 100 {
 		t.Fatal("missing entries")
+	}
+	// Replay the resulting local records through the same CLI entry point.
+	requests := 0
+	http.DefaultTransport = transport(func(r *http.Request) string {
+		if r.URL.Host != "model.invalid" || r.URL.Path != "/v1/chat/completions" {
+			t.Fatal("replay contacted Bilibili")
+		}
+		requests++
+		if requests%4 == 0 {
+			return `{"choices":[{"message":{"content":"1"}}]}`
+		}
+		return `{"choices":[{"message":{"content":"2"}}]}`
+	})
+	call("replay --limit 100 --dry-run", 0, "replay_plan")
+	call("replay --compare --dry-run", 2, "usage")
+	if requests != 0 {
+		t.Fatal("unexpected network during plan")
+	}
+	stats := call("replay --limit 100", 0, "replay_finished").Data.(map[string]any)
+	if stats["choice_scored"] != float64(100) || stats["accuracy"] != float64(75) || requests != 100 {
+		t.Fatalf("wrong replay summary: %v", stats)
+	}
+	runs := call("replay --limit 100 --compare", 0, "replay_comparison").Data.(map[string]any)["runs"].([]any)
+	if len(runs) != 1 || !reflect.DeepEqual(runs[0].(map[string]any)["stats"], stats) || requests != 100 {
+		t.Fatal("unexpected replay comparison")
+	}
+	if !reflect.DeepEqual(history, call("history", 0, "history").Data) {
+		t.Fatal("history was modified")
 	}
 }
 

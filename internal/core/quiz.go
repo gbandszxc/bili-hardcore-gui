@@ -15,11 +15,13 @@ var (
 )
 
 type Entry struct {
-	Num      int    `json:"num"`
-	Question string `json:"question"`
-	Answer   string `json:"answer"`
-	Score    int    `json:"score"`
-	Correct  bool   `json:"correct"`
+	Num      int      `json:"num"`
+	Question string   `json:"question"`
+	Answer   string   `json:"answer"`
+	Score    int      `json:"score"`
+	Correct  bool     `json:"correct"`
+	Options  []string `json:"options,omitempty"`
+	Choice   int      `json:"choice,omitempty"` // 1-based. Legacy entries have no options.
 }
 
 func (e *Engine) Start(ctx context.Context, code, token string, ids []int) error {
@@ -95,7 +97,7 @@ func (e *Engine) Submit(ctx context.Context, q bili.Question, choice int) (Entry
 	if err != nil {
 		return Entry{}, fmt.Errorf("答案已提交，查分失败，请重新取题：%w", err)
 	}
-	item := Entry{q.Num, q.Text, a.Text, r.Score, r.Score > prior}
+	item := Entry{Num: q.Num, Question: q.Text, Answer: a.Text, Score: r.Score, Correct: r.Score > prior, Options: optionTexts(q), Choice: choice + 1}
 	if q.Num == 1 {
 		e.History = nil
 	}
@@ -110,15 +112,19 @@ func (e *Engine) Auto(ctx context.Context, q bili.Question) (Entry, error) {
 	return e.AutoProgress(ctx, q, nil, nil)
 }
 
-func (e *Engine) AutoProgress(ctx context.Context, q bili.Question, progress, preview func(string)) (Entry, error) {
-	if q.Num < 1 || q.Num > 100 {
-		return Entry{}, ErrFinished
-	}
+func optionTexts(q bili.Question) []string {
 	options := make([]string, len(q.Answers))
 	for i, a := range q.Answers {
 		options[i] = a.Text
 	}
-	idx, err := llm.AnswerWithPreview(ctx, e.Config, q.Text, options, e.Categories, progress, preview)
+	return options
+}
+
+func (e *Engine) AutoProgress(ctx context.Context, q bili.Question, progress, preview func(string)) (Entry, error) {
+	if q.Num < 1 || q.Num > 100 {
+		return Entry{}, ErrFinished
+	}
+	idx, err := llm.AnswerWithPreview(ctx, e.Config, q.Text, optionTexts(q), e.Categories, progress, preview)
 	if err != nil {
 		return Entry{}, err
 	}

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bili-hardcore-gui/internal/llm"
 	"cmp"
 	"github.com/egoist/mygo/ui"
 	"slices"
@@ -117,10 +118,14 @@ func matches(options []string, query string) []string {
 }
 
 func (a *desktop) picker(c *ui.Context, busy bool) {
-	box := ui.ComboboxBase(c.Key("list"), &a.search)
+	modelPicker(c, busy, a.models, &a.search, &a.draft.Model)
+}
+
+func modelPicker(c *ui.Context, busy bool, models []string, search, model *string) {
+	box := ui.ComboboxBase(c.Key("list"), search)
 	hint := "搜索名称或缩写，如 ds v4"
-	if a.draft.Model != "" {
-		hint = a.draft.Model
+	if *model != "" {
+		hint = *model
 	}
 	in := box.Input.Label("可用模型").Placeholder(hint).AutoComplete(ui.AutoCompleteList).Grow(1).Basis(0).Height(42).Radius(10).FontSize(15).Padding(8, 12).Background(paper).Disabled(busy)
 	if in.Focused() {
@@ -130,7 +135,7 @@ func (a *desktop) picker(c *ui.Context, busy bool) {
 	}
 	box.Popup(func(panel ui.Element) {
 		panel.Padding(5).Radius(12).Background(white).Border(1, line).Shadow(0, 4, 18, 0, ui.RGBA(27, 32, 53, .12))
-		list := matches(a.models, a.search)
+		list := matches(models, *search)
 		if len(list) == 0 {
 			label(c, "没有匹配项，可切换为手动输入", 14, muted).Padding(10)
 			return
@@ -142,7 +147,7 @@ func (a *desktop) picker(c *ui.Context, busy bool) {
 				if item.Highlighted() {
 					item.Background(coral)
 					col = white
-				} else if id == a.draft.Model {
+				} else if id == *model {
 					item.Background(tint)
 					col = red
 				}
@@ -151,30 +156,34 @@ func (a *desktop) picker(c *ui.Context, busy bool) {
 		})
 	})
 	if selected, ok := box.Chosen(); ok {
-		a.draft.Model = selected
-		a.search = ""
+		*model = selected
+		*search = ""
 	} else if !box.Open() && !in.Focused() {
-		a.search = ""
+		*search = ""
 	}
 }
 
 func (a *desktop) depth(c *ui.Context, busy bool) {
+	depthPicker(c, busy, a.provider, &a.draft, true)
+}
+
+func depthPicker(c *ui.Context, busy bool, provider string, cfg *llm.Config, showFast bool) {
 	ui.Row(c).Gap(6).Children(func() {
 		label(c, "思考深度", 14, muted).SingleLine()
 		for _, opt := range []struct{ title, value string }{{"关闭", ""}, {"低", "low"}, {"中", "medium"}, {"高", "high"}, {"最高", "max"}} {
-			if a.provider == "DeepSeek" && opt.value == "medium" {
+			if provider == "DeepSeek" && opt.value == "medium" {
 				continue
 			}
-			if (a.provider == "硅基流动" || a.provider == "智谱") && opt.value != "" {
+			if (provider == "硅基流动" || provider == "智谱") && opt.value != "" {
 				if opt.value != "high" {
 					continue
 				}
 				opt.title = "开启"
 			}
-			current := a.draft.ReasoningEffort
-			if !a.draft.EnableThinking {
+			current := cfg.ReasoningEffort
+			if !cfg.EnableThinking {
 				current = ""
-			} else if current == "" || a.provider == "DeepSeek" && current == "medium" || a.provider == "硅基流动" || a.provider == "智谱" {
+			} else if current == "" || provider == "DeepSeek" && current == "medium" || provider == "硅基流动" || provider == "智谱" {
 				current = "high"
 			}
 			btn := ui.Button(c.Key(opt.title), opt.title).Width(52).Padding(4, 6).Height(34).FontSize(14).Radius(9).Disabled(busy)
@@ -182,12 +191,14 @@ func (a *desktop) depth(c *ui.Context, busy bool) {
 				btn.Background(tint).Border(1, coral).TextColor(red).Bold()
 			}
 			if btn.Clicked() {
-				a.draft.EnableThinking = opt.value != ""
-				a.draft.ReasoningEffort = opt.value
+				cfg.EnableThinking = opt.value != ""
+				cfg.ReasoningEffort = opt.value
 			}
 		}
-		ui.Spacer(c)
-		ui.Checkbox(c.Key("fast"), &a.draft.EnableFastMode, "快速答题").Disabled(busy)
+		if showFast {
+			ui.Spacer(c)
+			ui.Checkbox(c.Key("fast"), &cfg.EnableFastMode, "快速答题").Disabled(busy)
+		}
 	})
 }
 

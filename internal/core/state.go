@@ -134,7 +134,11 @@ func (e *Engine) SaveConfig(c llm.Config) error {
 
 // Lock holds an exclusive Windows file handle. Process exit also releases it.
 func Lock(dir string) (func(), error) {
-	path, err := windows.UTF16PtrFromString(filepath.Join(dir, "session.lock"))
+	return lockFile(dir, "session.lock")
+}
+
+func lockFile(dir, name string) (func(), error) {
+	path, err := windows.UTF16PtrFromString(filepath.Join(dir, name))
 	if err != nil {
 		return nil, err
 	}
