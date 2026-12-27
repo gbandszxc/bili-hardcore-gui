@@ -79,8 +79,10 @@ try {
         codesign --verify --deep --strict $bundle
         codesign --verify --strict "$bundle/Contents/Resources/$cli"
         $slices = if ($arch -eq 'universal') { 'arm64', 'x86_64' } else { 'arm64' }
-        lipo "$bundle/Contents/MacOS/$($config.name)" -verify_arch $slices
-        lipo "$bundle/Contents/Resources/$cli" -verify_arch $slices
+        foreach ($slice in $slices) {
+            lipo "$bundle/Contents/MacOS/$($config.name)" -verify_arch $slice
+            lipo "$bundle/Contents/Resources/$cli" -verify_arch $slice
+        }
         hdiutil verify $packages[0].FullName
     } elseif ($os -eq 'linux') {
         Push-Location $stage
