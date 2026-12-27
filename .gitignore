@@ -1,0 +1,10 @@
+/dist/
+*.exe
+*.syso
+*.log
+*.bin
+.env*
+auth.json
+openai_config.json
+history.json
+cli-*.png
