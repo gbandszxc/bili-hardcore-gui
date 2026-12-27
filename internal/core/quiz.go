@@ -21,7 +21,7 @@ type Entry struct {
 	Score    int      `json:"score"`
 	Correct  bool     `json:"correct"`
 	Options  []string `json:"options,omitempty"`
-	Choice   int      `json:"choice,omitempty"` // 1-based. Legacy entries have no options.
+	Choice   int      `json:"choice,omitempty"`
 }
 
 func (e *Engine) Start(ctx context.Context, code, token string, ids []int) error {
@@ -86,7 +86,6 @@ func (e *Engine) Submit(ctx context.Context, q bili.Question, choice int) (Entry
 	if err := ctx.Err(); err != nil {
 		return Entry{}, err
 	}
-	// Once submission starts, finish reading the score even if Pause is pressed.
 	finish, cancel := context.WithTimeout(context.WithoutCancel(ctx), 40*time.Second)
 	defer cancel()
 	a := q.Answers[choice]

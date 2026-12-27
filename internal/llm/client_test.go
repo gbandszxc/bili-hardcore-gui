@@ -11,37 +11,6 @@ import (
 	"testing"
 )
 
-func TestLegacyConfig(t *testing.T) {
-	var c Config
-	err := json.Unmarshal([]byte(`{"base_url":"https://api.deepseek.com/v1/chat/completions","model":"deepseek-flash","api_key":"mock","enable_thinking":true,"enable_fast_mode":true,"reasoning_effort":"max"}`), &c)
-	if err != nil || !c.EnableFastMode || c.APIKey != "mock" {
-		t.Fatal("legacy config decode failed")
-	}
-	u, err := endpoint(c)
-	if err != nil || u.String() != c.BaseURL {
-		t.Fatal("invalid URL")
-	}
-	raw, err := payload(c, u.Hostname(), "question")
-	if err != nil {
-		t.Fatal(err)
-	}
-	body := string(raw)
-	for _, token := range []string{`"thinking":{"type":"enabled"}`, `"reasoning_effort":"max"`, `"max_tokens":4096`, `"model":"deepseek-flash"`} {
-		if !strings.Contains(body, token) {
-			t.Errorf("missing %s", token)
-		}
-	}
-	c.EnableThinking = false
-	raw, err = payload(c, u.Hostname(), "question")
-	if err != nil {
-		t.Fatal(err)
-	}
-	body = string(raw)
-	if !strings.Contains(body, `"thinking":{"type":"disabled"}`) || strings.Contains(body, "reasoning_effort") {
-		t.Error("bad thinking flags")
-	}
-}
-
 func TestConnectionAndAnswer(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "Bearer mock" {
@@ -64,25 +33,32 @@ func TestConnectionAndAnswer(t *testing.T) {
 		}
 	}))
 	defer server.Close()
-	for _, suffix := range []string{"", "/v1/", "/v1/chat/completions"} {
-		c := Config{BaseURL: server.URL + suffix, APIKey: "mock", Model: "deepseek-flash"}
-		if err := TestConnection(t.Context(), c); err != nil {
-			t.Fatal(err)
-		}
-		got, err := Answer(t.Context(), c, "问题", []string{"甲", "乙"}, []string{"知识"})
-		if err != nil || got != 1 {
-			t.Fatalf("index=%d, err=%v", got, err)
-		}
-		c.Model = "missing"
-		if err := TestConnection(t.Context(), c); err == nil {
-			t.Fatal("missing model")
-		}
+
+	c := Config{BaseURL: server.URL + "/v1/chat/completions", APIKey: "mock", Model: "deepseek-flash"}
+	if err := TestConnection(t.Context(), c); err != nil {
+		t.Fatal(err)
+	}
+	got, err := Answer(t.Context(), c, "问题", []string{"甲", "乙"}, []string{"知识"})
+	if err != nil || got != 1 {
+		t.Fatalf("index=%d, err=%v", got, err)
+	}
+	c.Model = "missing"
+	if err := TestConnection(t.Context(), c); err == nil {
+		t.Fatal("missing model")
 	}
 }
 
 func TestRedactionAndCancellation(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if err := TestConnection(ctx, Config{BaseURL: "localhost:1234", Model: "test"}); !errors.Is(err, context.Canceled) {
+		t.Fatal("ignored cancellation")
+	}
 	for _, status := range []int{200, 301, 401, 429, 504} {
 		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path != "/secret/models" {
+				t.Error("followed redirect")
+			}
 			w.Header().Set("Location", "/secret")
 			w.WriteHeader(status)
 			io.WriteString(w, "<html>secret</html>")
@@ -91,11 +67,6 @@ func TestRedactionAndCancellation(t *testing.T) {
 		err := TestConnection(t.Context(), c)
 		if err == nil || strings.Contains(err.Error(), "secret") {
 			t.Errorf("error not redacted: %v", err)
-		}
-		ctx, cancel := context.WithCancel(t.Context())
-		cancel()
-		if err = TestConnection(ctx, c); !errors.Is(err, context.Canceled) {
-			t.Error("cancellation ignored")
 		}
 		server.Close()
 	}

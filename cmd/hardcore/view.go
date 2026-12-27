@@ -327,7 +327,6 @@ func (a *desktop) loginView(c *ui.Context) {
 	})
 }
 
-// CLI verification closes itself on success. User-initiated closes always ask.
 func (a *desktop) requestExit() bool {
 	if a.verified || a.exiting {
 		return false

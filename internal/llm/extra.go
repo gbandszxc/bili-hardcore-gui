@@ -7,8 +7,6 @@ import (
 	"unicode"
 )
 
-// Keep advanced fields confined to the body. Error text deliberately never
-// reflects user-provided JSON, which may contain pasted credentials.
 func extraParams(c Config) (map[string]any, error) {
 	raw := strings.TrimSpace(c.ExtraJSON)
 	if raw == "" {
@@ -76,13 +74,9 @@ func safeExtra(value any, secret string, depth int) bool {
 }
 
 func containsCredential(value, key string) bool {
-	// Local servers often use short placeholder keys; avoid matching these
-	// against ordinary field names, e.g. a key of "a" in "temperature".
 	return key != "" && (value == key || len(key) >= 8 && strings.Contains(value, key))
 }
 
-// WithThinking applies explicit replay settings. CLI and GUI overrides have priority over the saved model parameters.
-// Drop only provider-specific thinking controls, preserving other fields.
 func (cfg Config) WithThinking(thinking string) Config {
 	if thinking == "" {
 		return cfg

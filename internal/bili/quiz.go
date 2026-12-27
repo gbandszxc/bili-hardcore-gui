@@ -64,7 +64,7 @@ func (c *Client) Categories(ctx context.Context) ([]Category, error) {
 	return data.Categories, nil
 }
 
-// 每轮只下载一次验证码原图。即便放大也应复用 Image，重复下载可能使已显示的图失效。
+// 重复下载同一 URL 可能让已显示的验证码失效。
 func (c *Client) Captcha(ctx context.Context) (Captcha, error) {
 	var data struct{ URL, Token string }
 	if err := c.call(ctx, http.MethodGet, senior+"captcha", c.params(), &data); err != nil {
@@ -125,7 +125,7 @@ func (c *Client) Question(ctx context.Context) (Question, error) {
 	if err := c.call(ctx, http.MethodGet, senior+"question", c.params(), &q); err != nil {
 		return Question{}, err
 	}
-	// 第 101 题是上一轮结束的标记。调用方需要区分已结束和题目数据缺失。
+	// 第 101 题表示上一轮已结束，允许空题干和空选项。
 	if q.Num > 100 {
 		return q, nil
 	}

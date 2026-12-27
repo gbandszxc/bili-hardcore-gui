@@ -1,4 +1,3 @@
-// Command hardcore-cli exposes the same engine as the GUI using NDJSON.
 package main
 
 import (
@@ -159,7 +158,7 @@ func execute(args []string, in io.Reader, out io.Writer) int {
 			return 5
 		}
 		defer unlock()
-		// Reload after acquiring the lock in case another instance just wrote state.
+
 		c.Engine, err = core.Open()
 		if err != nil {
 			c.emit("error", "无法重新读取本地配置", nil)
@@ -394,8 +393,6 @@ func (c *cli) login(ctx context.Context) error {
 	}
 }
 
-// A prepare/start pair consumes one token and its matching image. Do not
-// download the same URL again, as it may invalidate the displayed challenge.
 func (c *cli) prepare(ctx context.Context) error {
 	cap, err := c.B.Captcha(ctx)
 	if err != nil {
@@ -478,8 +475,7 @@ func (c *cli) waitVerification(ctx context.Context, cmd *exec.Cmd) error {
 		}
 		return errors.New("无法启动验证窗口，请将 Hardcore.exe 和 CLI 放在同一目录")
 	}
-	// The GUI owns the session lock while verifying. Never load its new state
-	// until the process has exited and released that lock.
+
 	if err := c.emit("verification_pending", "请本人在桌面窗口中完成验证", nil); err != nil {
 		_ = cmd.Process.Kill()
 		_ = cmd.Wait()

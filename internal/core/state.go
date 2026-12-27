@@ -1,4 +1,3 @@
-// Package core coordinates the native UI and command-line quiz sessions.
 package core
 
 import (
@@ -10,6 +9,7 @@ import (
 	"golang.org/x/sys/windows"
 	"os"
 	"path/filepath"
+	"time"
 	"unsafe"
 )
 
@@ -64,7 +64,6 @@ func openAt(dir, legacy string) (*Engine, error) {
 	return e, nil
 }
 
-// Windows DPAPI binds persisted data to the current Windows user.
 func protect(b []byte, encrypt bool) ([]byte, error) {
 	if len(b) == 0 {
 		return nil, errors.New("本地文件为空")
@@ -106,7 +105,14 @@ func (e *Engine) save(name string, value any) error {
 	if closeErr != nil {
 		return closeErr
 	}
-	return os.Rename(f.Name(), filepath.Join(e.Dir, name+".bin"))
+	dst := filepath.Join(e.Dir, name+".bin")
+	for attempt := 0; ; attempt++ {
+		err = os.Rename(f.Name(), dst)
+		if attempt >= 5 || !(errors.Is(err, windows.ERROR_ACCESS_DENIED) || errors.Is(err, windows.ERROR_SHARING_VIOLATION)) {
+			return err
+		}
+		time.Sleep((10 * time.Millisecond) << attempt)
+	}
 }
 
 func (e *Engine) SaveAuth(a bili.Auth) error {
@@ -132,7 +138,6 @@ func (e *Engine) SaveConfig(c llm.Config) error {
 	return nil
 }
 
-// Lock holds an exclusive Windows file handle. Process exit also releases it.
 func Lock(dir string) (func(), error) {
 	return lockFile(dir, "session.lock")
 }
@@ -185,7 +190,6 @@ func (e *Engine) TakeChallenge() (string, error) {
 	return ch.Token, nil
 }
 
-// Preferred categories are independent of the previous trial's prompt context.
 type preferences struct {
 	MID   string
 	Names []string

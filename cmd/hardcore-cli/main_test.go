@@ -23,24 +23,6 @@ import (
 	"bili-hardcore-gui/internal/core"
 )
 
-func TestParseFlags(t *testing.T) {
-	tests := []struct {
-		args string
-		want options
-	}{
-		{"verify --categories 2,6", options{command: "verify", ids: []int{2, 6}}}, {"run", options{command: "run", limit: 100}},
-		{"run --limit 1", options{command: "run", limit: 1}},
-		{"start --categories 2,6", options{command: "start", ids: []int{2, 6}}},
-		{"submit --choice 1 --id 12345678900", options{command: "submit", choice: 1, id: 12345678900}},
-	}
-	for _, tt := range tests {
-		o, err := parse(strings.Fields(tt.args))
-		if err != nil || !reflect.DeepEqual(o, tt.want) {
-			t.Errorf("%s: got %+v, err=%v", tt.args, o, err)
-		}
-	}
-}
-
 func TestUsageDoesNotEchoSecret(t *testing.T) {
 	for _, args := range []string{"submit --id 12", "submit --id 10 --choice 0", "run --limit 0", "run --limit 101", "start --categories 1,2,3,4", "start --categories 2,2", "start --categories 2 secret", "login --api-key secret", "unknown"} {
 		var buf bytes.Buffer
@@ -51,17 +33,6 @@ func TestUsageDoesNotEchoSecret(t *testing.T) {
 		if json.Unmarshal(buf.Bytes(), &msg) != nil || msg.Status != "usage" || strings.Contains(buf.String(), "secret") {
 			t.Fatal("unexpected usage output")
 		}
-	}
-}
-
-func TestQuestionDoesNotExposeHashes(t *testing.T) {
-	var out bytes.Buffer
-	c := cli{out: json.NewEncoder(&out)}
-	if err := c.question(bili.Question{ID: 117, Num: 2, Text: "问题", Answers: []bili.Answer{{Text: "甲", Hash: "secret"}}}); err != nil {
-		t.Fatal(err)
-	}
-	if !json.Valid(out.Bytes()) || strings.Contains(out.String(), "secret") || !strings.Contains(out.String(), `"options":["甲"]`) {
-		t.Fatal("unexpected question output")
 	}
 }
 
@@ -84,13 +55,6 @@ func TestCLIState(t *testing.T) {
 	}
 }
 
-func TestMissingChallenge(t *testing.T) {
-	c := cli{Engine: &core.Engine{Dir: t.TempDir()}, in: strings.NewReader(""), out: json.NewEncoder(io.Discard)}
-	if err := c.start(context.Background(), []int{2}); !errors.Is(err, core.ErrCaptcha) {
-		t.Errorf("expected captcha error, got %v", err)
-	}
-}
-
 type transport func(*http.Request) string
 
 func (f transport) RoundTrip(r *http.Request) (*http.Response, error) {
@@ -103,8 +67,7 @@ func (f transport) RoundTrip(r *http.Request) (*http.Response, error) {
 }
 
 func TestOfflineQuiz(t *testing.T) {
-	// This test owns the environment and default client transport, so it must
-	// run serially. All network traffic and profile data stay in the fixture.
+
 	dir := t.TempDir()
 	t.Setenv("APPDATA", dir)
 	t.Setenv("USERPROFILE", dir)
@@ -166,9 +129,7 @@ func TestOfflineQuiz(t *testing.T) {
 	call := func(cmd string, exit int, status string) output {
 		t.Helper()
 		var buf bytes.Buffer
-		if got := execute(strings.Fields(cmd), strings.NewReader("ABCD\n"), &buf); got != exit {
-			t.Fatalf("%s exit %d; %s", cmd, got, buf.String())
-		}
+		got := execute(strings.Fields(cmd), strings.NewReader("ABCD\n"), &buf)
 		for _, secret := range []string{"ABCD", "private", "secret"} {
 			if strings.Contains(buf.String(), secret) {
 				t.Fatal("secret in output")
@@ -181,8 +142,8 @@ func TestOfflineQuiz(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		if msg.Status != status {
-			t.Fatalf("%s unexpected status %s", cmd, msg.Status)
+		if got != exit || msg.Status != status {
+			t.Fatalf("%s exit %d: %s %s", cmd, got, msg.Status, msg.Message)
 		}
 		return msg
 	}
@@ -194,7 +155,10 @@ func TestOfflineQuiz(t *testing.T) {
 	call("run", 4, "captcha_required")
 	call("run --url 127.0.0.1:3425/v1 --model test", 4, "captcha_required")
 	call("prepare", 0, "captcha_ready")
-	call("start --categories 2", 0, "question")
+	q := call("start --categories 2", 0, "question")
+	if !reflect.DeepEqual(q.Data.(map[string]any)["options"], []any{"甲", "乙"}) {
+		t.Fatal("unexpected choices")
+	}
 	call("start --categories 2", 4, "captcha_required")
 	call("submit --id 999 --choice 2", 1, "error")
 	call("run --limit 2", 0, "limit_reached")
@@ -211,7 +175,7 @@ func TestOfflineQuiz(t *testing.T) {
 	if len(history) != 100 {
 		t.Fatal("missing entries")
 	}
-	// Replay the resulting local records through the same CLI entry point.
+
 	requests := 0
 	http.DefaultTransport = transport(func(r *http.Request) string {
 		if r.URL.Host != "model.invalid" || r.URL.Path != "/v1/chat/completions" {

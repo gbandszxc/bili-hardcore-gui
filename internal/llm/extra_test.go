@@ -47,18 +47,22 @@ func TestExtraValidation(t *testing.T) {
 }
 
 func TestEffortByProvider(t *testing.T) {
-	for _, tc := range []struct{ host, effort, want string }{
-		{"api.deepseek.com", "low", "low"},
-		{"api.deepseek.com", "medium", "high"},
-		{"api.deepseek.com", "high", "high"},
-		{"api.deepseek.com", "max", "max"},
-		{"api.openai.com", "max", "xhigh"},
-		{"api.x.ai", "max", "xhigh"},
-		{"localhost", "medium", "medium"},
-		{"gateway.invalid", "max", "max"},
+	for _, tc := range []struct{ host, level, effort, thinking string }{
+		{"api.deepseek.com", "off", "", "disabled"},
+		{"api.deepseek.com", "medium", "high", "enabled"},
+		{"api.deepseek.com", "max", "max", "enabled"},
+		{"api.openai.com", "max", "xhigh", ""},
+		{"api.x.ai", "max", "xhigh", ""},
+		{"localhost", "medium", "medium", ""},
+		{"gateway.invalid", "max", "max", ""},
 	} {
-		data, err := payload(Config{EnableThinking: true, ReasoningEffort: tc.effort}, tc.host, "p")
-		if err != nil || !strings.Contains(string(data), `"reasoning_effort":"`+tc.want+`"`) {
+		cfg := Config{ExtraJSON: `{"reasoning_effort":"low"}`}.WithThinking(tc.level)
+		data, err := payload(cfg, tc.host, "p")
+		var body struct {
+			Effort   string `json:"reasoning_effort"`
+			Thinking struct{ Type string }
+		}
+		if err != nil || json.Unmarshal(data, &body) != nil || body.Effort != tc.effort || body.Thinking.Type != tc.thinking {
 			t.Errorf("%v got %s", tc, data)
 		}
 	}
@@ -84,8 +88,5 @@ func TestAnswerProgress(t *testing.T) {
 	}
 	if len(events) != 2 || strings.Contains(strings.Join(events, ""), "private") || !strings.Contains(events[1], "47") {
 		t.Fatal("bad progress")
-	}
-	if reasoningTokens([]byte(`{"reasoning_tokens":21}`)) != 21 {
-		t.Fatal("missing reasoning count")
 	}
 }

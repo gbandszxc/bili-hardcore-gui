@@ -114,7 +114,6 @@ func main() {
 	}
 }
 
-// Only the window thread mutates desktop state. Workers own a fresh engine.
 type change func()
 type task func(context.Context, *core.Engine) (change, error)
 
@@ -322,7 +321,6 @@ func (a *desktop) resetCatalog() {
 	a.failed = false
 }
 
-// Never copy a stored credential across endpoints, including paths on a shared gateway.
 func (a *desktop) candidate() llm.Config {
 	cfg := a.draft
 	cfg.BaseURL = strings.TrimSpace(cfg.BaseURL)

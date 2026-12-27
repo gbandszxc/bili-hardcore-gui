@@ -1,4 +1,3 @@
-// Package bili implements the Bilibili account and senior quiz API.
 package bili
 
 import (
@@ -130,7 +129,6 @@ func (c *Client) call(ctx context.Context, method, endpoint string, params url.V
 	return nil
 }
 
-// 只重试幂等读取。POST 超时后不能确定服务端是否已接收。
 func (c *Client) fetch(req *http.Request) ([]byte, error) {
 	ctx := req.Context()
 	for attempt := 0; ; attempt++ {
@@ -158,7 +156,6 @@ func (c *Client) fetch(req *http.Request) ([]byte, error) {
 			}
 		}
 		if err != nil {
-			// url.Error 可能包含带 access_key 的完整查询串。
 			if retry {
 				return nil, fmt.Errorf("B 站 %s 请求超时", req.URL.Path)
 			}

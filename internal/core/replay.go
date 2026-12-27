@@ -10,7 +10,6 @@ import (
 	"bili-hardcore-gui/internal/llm"
 )
 
-// ReplaySet deliberately has no account client or submission capability.
 type ReplaySet struct {
 	Total    int `json:"total"`
 	Choice   int `json:"choice"`
@@ -21,7 +20,7 @@ type ReplaySet struct {
 
 func NewReplay(history []Entry, offset, limit int) (ReplaySet, error) {
 	if len(history) == 0 {
-		return ReplaySet{}, errors.New("没有可回放的本地答题记录")
+		return ReplaySet{}, errors.New("回放需要当前账号在本机至少有一条真实试炼记录。已是硬核会员但本机没有记录时也无法回放。")
 	}
 	if offset < 0 || offset >= len(history) || limit < 1 || limit > 100 {
 		return ReplaySet{}, errors.New("起始位置超出记录范围，或题数不在 1 到 100 之间")
@@ -150,7 +149,6 @@ func (s ReplaySet) Run(ctx context.Context, cfg llm.Config, categories []string,
 	return stats, nil
 }
 
-// Preserve signs, units, decimal points and meaningful word boundaries.
 func normalize(text string) string {
 	return strings.TrimRight(strings.Join(strings.Fields(text), " "), "。")
 }

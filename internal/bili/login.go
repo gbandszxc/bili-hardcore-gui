@@ -93,7 +93,6 @@ func (c *Client) Account(ctx context.Context) (Account, error) {
 	return account, err
 }
 
-// SeniorMember checks the current badge independently of historical quiz scores.
 func (c *Client) SeniorMember(ctx context.Context) (bool, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, api+"/x/web-interface/nav", nil)
 	if err != nil {

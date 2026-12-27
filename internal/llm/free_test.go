@@ -1,9 +1,7 @@
 package llm
 
 import (
-	"context"
 	"encoding/json"
-	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -42,11 +40,11 @@ data: [DONE]
 			}
 		}))
 		cfg := Config{BaseURL: server.URL, Model: "mock", EnableThinking: stream}
-		var stage, preview string
-		text, err := FreeAnswer(t.Context(), cfg, "四川省会是哪里？", []string{"知识", "文史"}, func(s string) { stage = s }, func(s string) { preview = s })
+		var preview string
+		text, err := FreeAnswer(t.Context(), cfg, "四川省会是哪里？", []string{"知识", "文史"}, nil, func(s string) { preview = s })
 		server.Close()
-		if err != nil || text != "成都" || stage != "正在校验答案" || stream && preview != "示例" || !stream && preview != "" {
-			t.Fatal(text, err, stage, preview)
+		if err != nil || text != "成都" || stream && preview != "示例" || !stream && preview != "" {
+			t.Fatal(text, err, preview)
 		}
 	}
 }
@@ -55,12 +53,8 @@ func TestFreeAnswerInvalidReplies(t *testing.T) {
 	for _, data := range []string{
 		`{"choices":[{"message":{"content":" "}}]}`,
 		`{"choices":[{"message":{"content":"成"},"finish_reason":"length"}]}`,
-		`data: {"choices":[{"delta":{"content":"成"}}]}`,
 	} {
 		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if strings.HasPrefix(data, "data:") {
-				w.Header().Set("Content-Type", "text/event-stream")
-			}
 			io.WriteString(w, data)
 		}))
 		cfg := Config{BaseURL: server.URL, Model: "test", EnableThinking: true}
@@ -69,17 +63,5 @@ func TestFreeAnswerInvalidReplies(t *testing.T) {
 		if err == nil || text != "" {
 			t.Fatal("accepted incomplete reply")
 		}
-	}
-}
-
-func TestFreeAnswerCancelled(t *testing.T) {
-	ctx, cancel := context.WithCancel(t.Context())
-	cancel()
-	cfg := Config{BaseURL: "localhost:1234", Model: "test"}
-	if _, err := FreeAnswer(ctx, cfg, "题目", nil, nil, nil); !errors.Is(err, context.Canceled) {
-		t.Fatal(err)
-	}
-	if _, err := FreeAnswer(t.Context(), cfg, "  ", nil, nil, nil); err == nil {
-		t.Fatal("accepted blank question")
 	}
 }

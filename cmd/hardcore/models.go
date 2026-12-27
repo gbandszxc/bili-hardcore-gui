@@ -11,8 +11,6 @@ import (
 
 type providerPreset struct{ name, address, model string }
 
-// Keep the full address so selecting the existing DeepSeek preset still uses
-// a credential bound to the same endpoint imported from the Rust app.
 var presets = []providerPreset{
 	{"DeepSeek", "https://api.deepseek.com/v1/chat/completions", "deepseek-flash"},
 	{"硅基流动", "https://api.siliconflow.cn/v1/chat/completions", "deepseek-ai/DeepSeek-V4.1-Flash"},
@@ -62,8 +60,6 @@ func (a *desktop) providers(c *ui.Context, busy bool) {
 	})
 }
 
-// Rank a contiguous substring before an ordered subsequence. Ignore delimiters,
-// so "ds v4", "DSV4" and "ds-v4" can all find deepseek-ai/DeepSeek-V4.
 func compactID(value string) string {
 	return strings.Map(func(r rune) rune {
 		if unicode.IsLetter(r) || unicode.IsDigit(r) {

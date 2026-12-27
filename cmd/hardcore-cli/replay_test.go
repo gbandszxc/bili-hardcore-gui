@@ -39,7 +39,7 @@ func TestReplayFlags(t *testing.T) {
 }
 
 func TestReplayOffline(t *testing.T) {
-	// Keep every model request in memory and reject any Bilibili request.
+
 	old := http.DefaultTransport
 	t.Cleanup(func() { http.DefaultTransport = old })
 	calls := 0

@@ -18,8 +18,8 @@ func (a *desktop) replayView(c *ui.Context) {
 	if len(a.history) == 0 {
 		card(c).Center().Padding(40).Children(func() {
 			ui.Image(c, a.banner).Size(236, 126)
-			label(c, "暂无可回放的记录", 19, ink).Bold()
-			label(c, "请切换到有本地答题记录的账号，或在试炼中完成答题。", 14, muted)
+			label(c, "当前账号在本机暂无试炼记录", 19, ink).Bold()
+			label(c, "回放需要至少一条真实试炼记录。已是硬核会员但本机没有记录时也无法回放。", 14, muted)
 			small(c, "同步状态", busy, a.reload)
 		})
 		return

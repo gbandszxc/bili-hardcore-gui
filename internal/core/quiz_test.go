@@ -13,8 +13,6 @@ import (
 	"bili-hardcore-gui/internal/bili"
 )
 
-// Mock all HTTP calls in memory. These tests must remain serial as they replace
-// the process transport for both the Bilibili and the Chat Completions clients.
 type mockTransport func(*http.Request) string
 
 func (m mockTransport) RoundTrip(r *http.Request) (*http.Response, error) {

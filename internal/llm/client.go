@@ -1,4 +1,3 @@
-// Package llm provides a single-request Chat Completions client for quiz answers.
 package llm
 
 import (
@@ -30,8 +29,7 @@ type Config struct {
 }
 
 var client = &http.Client{
-	Timeout: 90 * time.Second,
-	// Do not forward the key or quiz question to a redirect destination.
+	Timeout:       90 * time.Second,
 	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 }
 
@@ -61,8 +59,6 @@ func loopback(host string) bool {
 	return strings.EqualFold(host, "localhost") || net.ParseIP(host).IsLoopback()
 }
 
-// Bare host addresses default to /v1. A supplied path is the exact API prefix,
-// even on gateways that mount the protocol outside /v1.
 func serviceURL(c Config, method string) (*url.URL, error) {
 	address := strings.TrimSpace(c.BaseURL)
 	if !strings.Contains(address, "://") {
@@ -95,8 +91,6 @@ func serviceURL(c Config, method string) (*url.URL, error) {
 	return u, nil
 }
 
-// ListModels only requests the model catalog. No selected model is required.
-// A public HTTPS catalog can be listed without credentials.
 func ListModels(ctx context.Context, c Config) ([]string, error) {
 	u, err := serviceURL(c, "/models")
 	if err != nil {
@@ -165,7 +159,6 @@ func request(ctx context.Context, c Config, u *url.URL, body []byte, preview fun
 	}
 	defer res.Body.Close()
 	if res.StatusCode < 200 || res.StatusCode >= 300 {
-		// Service errors can echo credentials. Never expose response bodies.
 		hint := map[int]string{
 			400: "请检查模型名称及参数", 401: "请检查 API Key", 402: "请检查账户余额",
 			403: "当前密钥无访问权限", 404: "请检查接口路径和模型名称", 429: "请求过于频繁或额度不足",
@@ -226,7 +219,6 @@ func buildPayload(c Config, host, prompt string, stream bool) ([]byte, error) {
 	if c.EnableThinking {
 		thinking = "enabled"
 	}
-	// Never infer provider capabilities from a gateway's model alias.
 	switch host {
 	case "api.openai.com":
 		if effort == "max" {
@@ -261,8 +253,6 @@ func buildPayload(c Config, host, prompt string, stream bool) ([]byte, error) {
 			body["reasoning_effort"] = effort
 		}
 	}
-	// A custom token cap replaces the default even when the provider uses
-	// another spelling. Do not transmit both limits in a single request.
 	if _, ok := extra["max_tokens"]; ok {
 		delete(body, "max_completion_tokens")
 	}
@@ -275,17 +265,14 @@ func buildPayload(c Config, host, prompt string, stream bool) ([]byte, error) {
 	return json.Marshal(body)
 }
 
-// Answer returns a zero-based choice. Ambiguous model output must not result in a submission.
 func Answer(ctx context.Context, c Config, question string, options, categories []string) (int, error) {
 	return AnswerWithProgress(ctx, c, question, options, categories, nil)
 }
 
-// AnswerWithProgress sends only lifecycle events to the caller.
 func AnswerWithProgress(ctx context.Context, c Config, question string, options, categories []string, progress func(string)) (int, error) {
 	return AnswerWithPreview(ctx, c, question, options, categories, progress, nil)
 }
 
-// Desktop and replay callers may opt into the provider's live preview.
 func AnswerWithPreview(ctx context.Context, c Config, question string, options, categories []string, progress, preview func(string)) (int, error) {
 	u, err := endpoint(c)
 	if err != nil {
@@ -306,8 +293,6 @@ func AnswerWithPreview(ctx context.Context, c Config, question string, options, 
 	return parseChoice(text, len(options))
 }
 
-// FreeAnswer answers a historical question without options. Its only quiz
-// inputs are the question and category labels, never the previous answer.
 func FreeAnswer(ctx context.Context, c Config, question string, categories []string, progress, preview func(string)) (string, error) {
 	u, err := endpoint(c)
 	if err != nil {

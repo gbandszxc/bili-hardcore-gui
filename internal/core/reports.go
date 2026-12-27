@@ -11,7 +11,6 @@ import (
 	"bili-hardcore-gui/internal/llm"
 )
 
-// Save only aggregate results, not prompts, previews, endpoints or credentials.
 type ReplayReport struct {
 	Sample   [32]byte
 	Model    string
@@ -83,7 +82,6 @@ func (e *Engine) SaveReplay(s ReplaySet, cfg llm.Config, stats ReplayStats) erro
 	if err != nil {
 		return err
 	}
-	// Interrupted runs can only be compared to the prefix actually answered.
 	s.entries = s.entries[:stats.Completed]
 	effort := "off"
 	if cfg.EnableThinking {

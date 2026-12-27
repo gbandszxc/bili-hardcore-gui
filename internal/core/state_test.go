@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"bili-hardcore-gui/internal/bili"
 )
@@ -102,21 +103,65 @@ func TestSessionLock(t *testing.T) {
 	release()
 }
 
-func TestPreferences(t *testing.T) {
+func TestAccountSwitchIsolatesHistoryPreferencesAndCaptcha(t *testing.T) {
 	dir, old := t.TempDir(), t.TempDir()
 	e, err := openAt(dir, old)
 	if err != nil {
 		t.Fatal(err)
 	}
-	e.Categories = []string{"音乐"}
-	if !reflect.DeepEqual(e.PreferredCategories(), []string{"鬼畜", "文史", "知识"}) {
-		t.Fatal(e.PreferredCategories())
+	if err = e.SaveAuth(bili.Auth{MID: "7"}); err != nil {
+		t.Fatal(err)
 	}
+	e.History = []Entry{{Num: 1, Question: "题目"}}
+	if err = e.saveHistory(); err != nil {
+		t.Fatal(err)
+	}
+	if err = e.SaveChallenge("token"); err != nil {
+		t.Fatal(err)
+	}
+	defaults := e.PreferredCategories()
 	if err = e.SavePreferences([]string{"游戏"}); err != nil {
 		t.Fatal(err)
 	}
-	next, err := openAt(dir, old)
-	if err != nil || !reflect.DeepEqual(next.PreferredCategories(), []string{"游戏"}) {
+	if !reflect.DeepEqual(e.PreferredCategories(), []string{"游戏"}) {
+		t.Fatal("preference was not saved")
+	}
+	if err = e.SaveAuth(bili.Auth{MID: "8"}); err != nil {
 		t.Fatal(err)
+	}
+	next, err := openAt(dir, old)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(e.History) != 0 || len(next.History) != 0 || !reflect.DeepEqual(next.PreferredCategories(), defaults) {
+		t.Fatal("previous account state leaked")
+	}
+	if token, err := next.TakeChallenge(); err == nil || token != "" {
+		t.Fatal("accepted previous account captcha")
+	}
+}
+
+func TestHistorySurvivesBriefWindowsFileLock(t *testing.T) {
+	e := &Engine{Dir: t.TempDir(), History: []Entry{{Num: 1, Score: 1}}}
+	if err := e.saveHistory(); err != nil {
+		t.Fatal(err)
+	}
+	unlock, err := lockFile(e.Dir, "history.bin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	timer := time.AfterFunc(40*time.Millisecond, unlock)
+	defer func() {
+		if timer.Stop() {
+			unlock()
+		}
+	}()
+	e.History = append(e.History, Entry{Num: 2, Score: 2})
+	if err = e.saveHistory(); err != nil {
+		t.Fatal(err)
+	}
+	saved, err := openAt(e.Dir, t.TempDir())
+	if err != nil || !reflect.DeepEqual(saved.History, e.History) {
+		t.Fatalf("history did not persist after transient file lock: %v", err)
 	}
 }

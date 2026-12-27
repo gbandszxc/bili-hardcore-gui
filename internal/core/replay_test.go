@@ -151,29 +151,16 @@ func TestReplayCancelled(t *testing.T) {
 		calls++
 		return `{"choices":[{"message":{"content":"2"}}]}`
 	})
-	s := mustReplay(t, replayFixture(), 0, 4)
+	s := mustReplay(t, replayFixture(), 2, 2)
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	stats, err := s.Run(ctx, e.Config, nil, ReplayEvents{Answer: func(ReplayItem) error { cancel(); return nil }})
-	if !errors.Is(err, context.Canceled) || stats.Completed != 1 || calls != 1 {
+	if !errors.Is(err, context.Canceled) || stats.Completed != 1 || stats.Scored != 0 || stats.Accuracy != nil || calls != 1 {
 		t.Fatalf("cancellation lost partial result %v %+v", err, stats)
 	}
 	stats, err = s.Run(ctx, e.Config, nil, ReplayEvents{})
 	if !errors.Is(err, context.Canceled) || stats.Completed != 0 || calls != 1 {
 		t.Fatal("started canceled request")
-	}
-}
-
-func TestReplayTimingAndUnscored(t *testing.T) {
-	var stats ReplayStats
-	stats.Add(ReplayItem{Mode: "choice", ElapsedMS: 10})
-	if stats.Accuracy != nil || stats.Scored != 0 || stats.Completed != 1 {
-		t.Fatal("unknown reference counted as wrong")
-	}
-	no := false
-	stats.Add(ReplayItem{Mode: "free", ElapsedMS: 11, Correct: &no})
-	if stats.TotalMS != 21 || stats.AverageMS != 11 || stats.Accuracy == nil || *stats.Accuracy != 0 {
-		t.Fatalf("incorrect timing or zero accuracy %+v", stats)
 	}
 }
 

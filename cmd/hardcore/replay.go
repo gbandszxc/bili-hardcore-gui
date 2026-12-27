@@ -166,7 +166,6 @@ func (a *desktop) runReplay() {
 	})
 }
 
-// --replay loads local data even if the Bilibili service is unavailable.
 func (a *desktop) loadLocalReplay() {
 	a.localOnly = true
 	e, err := core.Open()

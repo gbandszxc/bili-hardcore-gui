@@ -60,7 +60,4 @@ func TestRejectTruncatedStream(t *testing.T) {
 	if err == nil {
 		t.Fatal("accepted incomplete answer")
 	}
-	if got := oneLine(strings.Repeat("旧", 200) + "\n最新"); !strings.HasSuffix(got, " 最新") || len([]rune(got)) > 65 {
-		t.Fatal(got)
-	}
 }

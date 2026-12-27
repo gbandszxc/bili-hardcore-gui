@@ -1,4 +1,3 @@
-// Package art provides the embedded artwork used by the desktop client.
 package art
 
 import (
@@ -35,7 +34,6 @@ var icons = map[string]image.Image{
 	"体育":    load("sports"),
 }
 
-// Icon returns shared read-only artwork for a topic, or the app logo for an unknown name.
 func Icon(name string) image.Image {
 	if pic := icons[name]; pic != nil {
 		return pic
@@ -45,5 +43,4 @@ func Icon(name string) image.Image {
 
 var banner = load("banner")
 
-// Banner returns the shared, transparent mascot illustration.
 func Banner() image.Image { return banner }

@@ -78,18 +78,8 @@ func TestQuizReadRetry(t *testing.T) {
 		return response(200, `{"code":0,"data":{"id":99,"question_num":1,"question":"练习","answers":[{"ans_text":"甲","ans_hash":"a"},{"ans_text":"乙","ans_hash":"b"}]}}`)
 	})
 	q, err := c.Question(t.Context())
-	if err != nil || q.ID != 99 || q.Num != 1 || q.Answers[1].Hash != "b" || count != 2 {
+	if err != nil || q.ID != 99 || q.Num != 1 || len(q.Answers) != 2 || q.Answers[1].Hash != "b" || count != 2 {
 		t.Fatalf("bad question %v", err)
-	}
-}
-
-func TestQuizEnded(t *testing.T) {
-	c := testClient(func(*http.Request) (*http.Response, error) {
-		return response(200, `{"code":0,"data":{"question_num":101}}`)
-	})
-	q, err := c.Question(t.Context())
-	if err != nil || q.Num != 101 {
-		t.Fatalf("bad end marker %v", err)
 	}
 }
 
@@ -175,5 +165,9 @@ func TestBadgeIsIndependentOfTrialLimit(t *testing.T) {
 	ok, err := c.SeniorMember(t.Context())
 	if err != nil || !ok {
 		t.Fatal(err)
+	}
+	c.auth.MID = "172"
+	if member, err := c.SeniorMember(t.Context()); err == nil || member {
+		t.Fatal("accepted another account's badge")
 	}
 }

@@ -12,8 +12,6 @@ import (
 	"unicode"
 )
 
-// Only explicit text fields from the configured Chat Completions service
-// are eligible for display. Never append these to the answer or history.
 type chatMessage struct {
 	Content          string          `json:"content"`
 	ReasoningContent json.RawMessage `json:"reasoning_content,omitempty"`
@@ -57,8 +55,6 @@ func oneLine(text string) string {
 	return string(line)
 }
 
-// SSE frames carry deltas, not complete choices. A truncated response must
-// never turn a partially received digit into a submitted answer.
 func readStream(ctx context.Context, src io.Reader, preview func(string)) ([]byte, error) {
 	scanner := bufio.NewScanner(src)
 	scanner.Buffer(make([]byte, 4096), 1<<20)
@@ -107,7 +103,6 @@ func readStream(ctx context.Context, src io.Reader, preview func(string)) ([]byt
 				result.FinishReason = ch.FinishReason
 			}
 			if text := ch.Delta.thought(); text != "" {
-				// Keep a bounded rolling window and throttle redraws, even for fast gateways.
 				runes := []rune(tail + text)
 				tail = string(runes[max(0, len(runes)-96):])
 				if time.Since(last) >= 80*time.Millisecond {

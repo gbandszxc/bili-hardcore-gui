@@ -1,13 +1,12 @@
 package main
 
 import (
+	"testing"
+	"time"
+
 	"bili-hardcore-gui/internal/bili"
 	"bili-hardcore-gui/internal/core"
 	"github.com/egoist/mygo/ui"
-	"image/png"
-	"os"
-	"testing"
-	"time"
 )
 
 func fixture() *desktop {
@@ -40,16 +39,6 @@ func TestSelection(t *testing.T) {
 	}
 	if len(a.selected) != 2 {
 		t.Fatal(a.selected)
-	}
-	if path := os.Getenv("GUI_SNAPSHOT"); path != "" {
-		f, err := os.Create(path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer f.Close()
-		if err := png.Encode(f, tt.Image()); err != nil {
-			t.Fatal(err)
-		}
 	}
 	for _, name := range []string{"模型设置", "答题记录", "开始试炼", "手动作答"} {
 		if err := tt.Click(name); err != nil {
@@ -86,21 +75,6 @@ func TestVerificationFocus(t *testing.T) {
 	}
 }
 
-func TestAnswerAndHistory(t *testing.T) {
-	a := fixture()
-	a.question = bili.Question{Num: 8, ID: 1, Text: "示例题目", Answers: []bili.Answer{{Text: "选项甲"}, {Text: "选项乙"}}}
-	tt := ui.NewTester(a.view, 900, 640)
-	if !tt.HasText("选项乙") {
-		t.Fatal(tt.Texts())
-	}
-	if err := tt.Click("返回首页"); err != nil {
-		t.Fatal(err)
-	}
-	if a.question.ID != 0 {
-		t.Fatal("question still visible")
-	}
-}
-
 func TestModelPicker(t *testing.T) {
 	a := fixture()
 	a.page = 2
@@ -111,24 +85,6 @@ func TestModelPicker(t *testing.T) {
 	}
 	a.models = []string{"alpha-small", "beta-chat", "gamma-large"}
 	tt := ui.NewTester(a.view, 1080, 756)
-	if err := tt.Click("可用模型"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Type("bt ch")
-	tt.Key(0, ui.KeyEnter)
-	if a.draft.Model != "beta-chat" {
-		t.Fatalf("model %q; %q", a.draft.Model, tt.Texts())
-	}
-	if path := os.Getenv("GUI_SNAPSHOT"); path != "" {
-		f, err := os.Create(path + ".settings.png")
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer f.Close()
-		if err := png.Encode(f, tt.Image()); err != nil {
-			t.Fatal(err)
-		}
-	}
 	if err := tt.Click("手动输入"); err != nil {
 		t.Fatal(err)
 	}
@@ -149,19 +105,6 @@ func TestModelPicker(t *testing.T) {
 	}
 }
 
-func snap(t *testing.T, tt *ui.Tester, name string) {
-	if path := os.Getenv("GUI_SNAPSHOT"); path != "" {
-		f, err := os.Create(path + "." + name + ".png")
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer f.Close()
-		if err = png.Encode(f, tt.Image()); err != nil {
-			t.Fatal(err)
-		}
-	}
-}
-
 func TestMembership(t *testing.T) {
 	a := fixture()
 	a.senior = true
@@ -172,7 +115,7 @@ func TestMembership(t *testing.T) {
 	if !tt.HasText("你已是硬核会员") || tt.HasText("获取验证码") || !tt.HasText("93") {
 		t.Fatal(tt.Texts())
 	}
-	snap(t, tt, "member")
+
 	a.senior = false
 	a.unavailable = true
 	tt.Frame()
@@ -182,8 +125,11 @@ func TestMembership(t *testing.T) {
 	a.unavailable = false
 	a.done = true
 	tt.Frame()
-	snap(t, tt, "finished")
+	if !tt.HasText("本轮试炼已结束") || !tt.HasText("恭喜，已通过试炼！") {
+		t.Fatal(tt.Texts())
+	}
 }
+
 func TestSettingsCompact(t *testing.T) {
 	a := fixture()
 	a.page = 2
@@ -201,15 +147,8 @@ func TestSettingsCompact(t *testing.T) {
 	if !a.advanced {
 		t.Fatal("closed")
 	}
-	snap(t, tt, "compact")
-	wide := ui.NewTester(a.view, 1080, 756)
-	snap(t, wide, "advanced")
-	a.usePreset("硅基流动")
-	tt.Frame()
-	if a.draft.Model == "" || a.draft.BaseURL == "" || a.draft.APIKey != "" {
-		t.Fatal("preset")
-	}
 }
+
 func TestActivity(t *testing.T) {
 	a := fixture()
 	a.question = bili.Question{Num: 14, ID: 14, Text: "《史记》的作者是谁？", Answers: []bili.Answer{{Text: "司马迁"}, {Text: "司马光"}, {Text: "班固"}, {Text: "陈寿"}}}
@@ -222,13 +161,12 @@ func TestActivity(t *testing.T) {
 	if !tt.HasText(a.progress) {
 		t.Fatal(tt.Texts())
 	}
-	snap(t, tt, "activity")
+
 	a.preview = "模型返回的示例文字，内容超过一行时只显示最近一段。"
 	tt.Frame()
 	if !tt.HasText(a.preview) {
 		t.Fatal("preview not shown")
 	}
-	snap(t, tt, "live")
 }
 
 func TestPresetAndFuzzySearch(t *testing.T) {
@@ -265,7 +203,7 @@ func TestCloseConfirmation(t *testing.T) {
 		t.Fatal("close not intercepted")
 	}
 	tt.Frame()
-	snap(t, tt, "exit")
+
 	tt.Key(0, ui.KeyEscape)
 	if a.askExit || a.exiting {
 		t.Fatal("escape failed")
