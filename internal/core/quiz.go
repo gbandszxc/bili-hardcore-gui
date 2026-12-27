@@ -108,7 +108,11 @@ func (e *Engine) Submit(ctx context.Context, q bili.Question, choice int) (Entry
 }
 
 func (e *Engine) Auto(ctx context.Context, q bili.Question) (Entry, error) {
-	return e.AutoProgress(ctx, q, nil, nil)
+	idx, err := e.Choose(ctx, q, nil, nil)
+	if err != nil {
+		return Entry{}, err
+	}
+	return e.Submit(ctx, q, idx)
 }
 
 func optionTexts(q bili.Question) []string {
@@ -119,16 +123,9 @@ func optionTexts(q bili.Question) []string {
 	return options
 }
 
-func (e *Engine) AutoProgress(ctx context.Context, q bili.Question, progress, preview func(string)) (Entry, error) {
+func (e *Engine) Choose(ctx context.Context, q bili.Question, progress, preview func(string)) (int, error) {
 	if q.Num < 1 || q.Num > 100 {
-		return Entry{}, ErrFinished
+		return -1, ErrFinished
 	}
-	idx, err := llm.AnswerWithPreview(ctx, e.Config, q.Text, optionTexts(q), e.Categories, progress, preview)
-	if err != nil {
-		return Entry{}, err
-	}
-	if progress != nil {
-		progress(fmt.Sprintf("已选择 %c，正在提交并核对得分", rune('A'+idx)))
-	}
-	return e.Submit(ctx, q, idx)
+	return llm.AnswerWithPreview(ctx, e.Config, q.Text, optionTexts(q), e.Categories, progress, preview)
 }

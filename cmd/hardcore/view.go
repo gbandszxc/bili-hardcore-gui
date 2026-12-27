@@ -63,11 +63,13 @@ func (a *desktop) view(c *ui.Context) {
 					col, bg = red, tint
 				}
 				item := ui.Row(c.Key(name)).Label(name).Role(ui.RoleButton).Focusable().Center().Size(94, 37).Radius(11).Cursor(ui.CursorPointer)
-				if item.Hovered() && i != a.page {
+				disabled := busy && !(a.answering && (i == 0 || i == 1))
+				item.Disabled(disabled)
+				if !disabled && item.Hovered() && i != a.page {
 					bg = paper
 				}
 				item.Background(bg).OnClick(func() {
-					if a.busy == "" {
+					if !disabled {
 						a.notice = ""
 						a.failed = false
 						if i == replayPage {
@@ -96,7 +98,12 @@ func (a *desktop) view(c *ui.Context) {
 				label(c, "未登录", 14, muted)
 			}
 		})
-		ui.Scroll(c).Grow(1).Children(func() {
+		var position *ui.ScrollState
+		if a.page == 1 {
+			a.recordHeader(c)
+			position = &a.recordScroll
+		}
+		ui.Scroll(c.Key(a.page)).TrackScroll(position).Grow(1).Children(func() {
 			ui.Column(c).FillWidth().MaxWidth(1210).AlignSelf(ui.Center).Padding(28, 38, 10, 38).Gap(20).Children(func() {
 				switch a.page {
 				case 1:

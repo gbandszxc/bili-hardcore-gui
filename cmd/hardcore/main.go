@@ -57,6 +57,11 @@ type desktop struct {
 	config                        llm.Config
 	key                           string
 	history                       []core.Entry
+	recordFilter                  recordFilter
+	recordScroll                  ui.ScrollState
+	recordLimit                   int
+	answering                     bool
+	choice                        int
 	question                      bili.Question
 	done                          bool
 }
@@ -180,6 +185,8 @@ func (a *desktop) start(label string, exclusive bool, work task) {
 		}
 		a.win.Update(func() {
 			a.busy = ""
+			a.answering = false
+			a.choice = 0
 			a.replay.running = false
 			a.progress = ""
 			a.preview = ""
@@ -233,6 +240,9 @@ func (a *desktop) reload() {
 			a.selectEndpoint(e.Config.BaseURL, true)
 			a.logged = logged && account.Level > 0
 			a.account = account
+			if a.mid != e.Auth.MID {
+				a.filterRecords(allRecords)
+			}
 			a.mid = e.Auth.MID
 			a.history = e.History
 			if a.page == replayPage {
@@ -455,6 +465,7 @@ func (a *desktop) begin() {
 			a.done = false
 			a.replay = replayState{}
 			a.history = nil
+			a.filterRecords(allRecords)
 			a.page = 0
 			a.question = bili.Question{}
 			a.notice = "验证通过"
@@ -468,7 +479,14 @@ func (a *desktop) resume(manual bool, choice int) {
 	a.start("正在取题", true, func(ctx context.Context, e *core.Engine) (change, error) { return a.loop(ctx, e, manual, id, choice) })
 }
 
+func (a *desktop) showQuestion(q bili.Question) {
+	a.question = q
+	a.choice = 0
+	a.done = false
+}
+
 func (a *desktop) loop(ctx context.Context, e *core.Engine, manual bool, id int64, choice int) (change, error) {
+	a.win.Update(func() { a.answering = true })
 	var lastID int64
 	for {
 		q, err := e.Current(ctx)
@@ -495,14 +513,16 @@ func (a *desktop) loop(ctx context.Context, e *core.Engine, manual bool, id int6
 			return nil, errors.New("题目尚未更新，已停止以免重复提交")
 		}
 		lastID = q.ID
-		show := func() { a.question = q; a.done = false; a.page = 0 }
+		show := func() { a.showQuestion(q) }
 		if manual && choice < 0 {
 			return show, nil
 		}
 		if choice >= 0 && q.ID != id {
 			return show, errors.New("题目已变化，请重新选择")
 		}
-		isAuto := choice < 0
+		idx := choice
+		choice = -1
+		isAuto := idx < 0
 		a.win.Update(func() {
 			show()
 			a.busy = fmt.Sprintf("第 %d 题 · 正在作答", q.Num)
@@ -514,17 +534,24 @@ func (a *desktop) loop(ctx context.Context, e *core.Engine, manual bool, id int6
 				a.progress = "正在连接模型服务"
 			}
 		})
-		var entry core.Entry
-		if choice >= 0 {
-			entry, err = e.Submit(ctx, q, choice)
-			choice = -1
-		} else {
-			entry, err = e.AutoProgress(ctx, q, func(stage string) {
+		if isAuto {
+			idx, err = e.Choose(ctx, q, func(stage string) {
 				a.win.Update(func() { a.stageStarted = time.Now(); a.progress = stage })
 			}, func(line string) {
 				a.win.Update(func() { a.preview = line })
 			})
+			if err != nil {
+				return nil, err
+			}
 		}
+		a.win.Update(func() {
+			a.choice = idx + 1
+			if isAuto {
+				a.stageStarted = time.Now()
+				a.progress = fmt.Sprintf("已选择 %c，正在提交并核对得分", 'A'+idx)
+			}
+		})
+		entry, err := e.Submit(ctx, q, idx)
 		if err != nil {
 			return nil, err
 		}

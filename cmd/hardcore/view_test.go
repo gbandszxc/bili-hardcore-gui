@@ -246,3 +246,44 @@ func TestLogoutCancel(t *testing.T) {
 		t.Fatal("default action should cancel")
 	}
 }
+
+func TestReviewDuringQuiz(t *testing.T) {
+	a := fixture()
+	a.answering = true
+	a.busy = "正在作答"
+	a.showQuestion(bili.Question{ID: 3, Num: 3, Answers: []bili.Answer{{Text: "甲"}, {Text: "乙"}}})
+	a.choice = 2
+	a.history = []core.Entry{
+		{Num: 1, Question: "旧题", Answer: "旧选择", Correct: true},
+		{Num: 2, Question: "错题", Options: []string{"甲", "乙"}, Choice: 2, Answer: "乙"},
+	}
+	tt := ui.NewTester(a.view, 900, 640)
+	click := func(name string) {
+		t.Helper()
+		if err := tt.Click(name); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !tt.HasText("已选") {
+		t.Fatal("提交期间没有标出选择")
+	}
+	click("答题记录")
+	click("答错")
+	if tt.HasText("旧题") || !tt.HasText("甲") || !tt.HasText("乙") || !tt.HasText("已选") {
+		t.Fatal(tt.Texts())
+	}
+	a.history = append(a.history, core.Entry{Num: 3, Question: "新题", Answer: "乙", Correct: true})
+	a.showQuestion(bili.Question{ID: 4, Num: 4, Text: "下一题", Answers: []bili.Answer{{Text: "甲"}, {Text: "乙"}}})
+	tt.Frame()
+	if !tt.HasText("错题") || tt.HasText("新题") || a.choice != 0 {
+		t.Fatal("自动换题打断了记录筛选或保留了上一题的选择")
+	}
+	click("答对")
+	if tt.HasText("错题") || !tt.HasText("新题") || !tt.HasText("旧选择") {
+		t.Fatal(tt.Texts())
+	}
+	click("返回试炼")
+	if !tt.HasText("下一题") || tt.HasText("已选") || !a.answering {
+		t.Fatal(tt.Texts())
+	}
+}

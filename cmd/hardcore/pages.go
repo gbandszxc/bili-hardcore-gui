@@ -83,36 +83,116 @@ func (a *desktop) settingsView(c *ui.Context) {
 	})
 }
 
-func (a *desktop) records(c *ui.Context) {
-	n := len(a.history)
-	ui.Row(c).Children(func() {
-		label(c, "答题记录", 26, ink).Bold()
+type recordFilter int
+
+const (
+	allRecords recordFilter = iota
+	correctRecords
+	wrongRecords
+)
+
+func (a *desktop) filterRecords(filter recordFilter) {
+	a.recordFilter = filter
+	a.recordScroll.Y = 0
+}
+
+func (a *desktop) recordHeader(c *ui.Context) {
+	if a.recordScroll.Y == 0 || a.recordLimit > len(a.history) {
+		a.recordLimit = len(a.history)
+	}
+	correct := 0
+	for _, item := range a.history {
+		if item.Correct {
+			correct++
+		}
+	}
+	counts := []int{len(a.history), correct, len(a.history) - correct}
+	ui.Row(c).FillWidth().MaxWidth(1210).AlignSelf(ui.Center).Padding(22, 38, 0, 38).Gap(8).Children(func() {
+		label(c, "答题记录", 24, ink).Bold().MarginRight(14)
+		for i, name := range []string{"全部", "答对", "答错"} {
+			filter := recordFilter(i)
+			button := ui.Row(c.Key(name)).Role(ui.RoleButton).Label(name).Focusable().Cursor(ui.CursorPointer).Center().Size(98, 36).Radius(10)
+			col, bg := muted, white
+			if filter == a.recordFilter {
+				col, bg = white, ink
+			} else if button.Hovered() {
+				col, bg = red, tint
+			}
+			button.Background(bg).OnClick(func() { a.filterRecords(filter) }).Children(func() {
+				label(c, fmt.Sprintf("%s  %d", name, counts[i]), 14, col).Bold()
+			})
+		}
 		ui.Spacer(c)
-		label(c, fmt.Sprintf("本轮已记录  %d  题", n), 14, muted)
+		if a.recordLimit < len(a.history) {
+			small(c, "查看新记录", false, func() { a.recordScroll.Y = 0 })
+		}
+		if a.answering || a.question.ID != 0 || a.done || len(a.history) == 0 {
+			small(c, "返回试炼", false, func() { a.page = 0 })
+		}
 	})
-	if n == 0 {
+}
+
+func (a *desktop) records(c *ui.Context) {
+	if len(a.history) == 0 {
 		card(c).Center().Padding(40).Children(func() {
 			ui.Image(c, a.banner).Size(236, 126)
 			label(c, "还没有答题记录", 19, ink).Bold()
 			label(c, "答题后可在这里查看本轮的选择和得分", 14, muted)
-			small(c, "返回试炼", false, func() { a.page = 0 })
 		})
+		return
 	}
-	for i := n - 1; i >= 0; i-- {
+	shown := false
+	for i := a.recordLimit - 1; i >= 0; i-- {
 		item := a.history[i]
-		card(c).Padding(18, 22).Gap(9).Children(func() {
-			ui.Row(c).Gap(12).Children(func() {
-				label(c, fmt.Sprintf("%02d", item.Num), 15, muted).Bold()
-				label(c, item.Question, 16, ink).Grow(1).Bold()
-				result, col := "未得分", red
-				if item.Correct {
-					result, col = "答对", green
-				}
-				label(c, result, 14, col).Bold()
-			})
-			label(c, fmt.Sprintf("选择  %s     ·     累计 %d 分", item.Answer, item.Score), 14, muted)
+		if a.recordFilter == correctRecords && !item.Correct || a.recordFilter == wrongRecords && item.Correct {
+			continue
+		}
+		shown = true
+		recordCard(c.Key(i), item)
+	}
+	if !shown {
+		card(c).Center().Padding(40).Children(func() {
+			label(c, "本轮暂无符合条件的记录", 16, muted)
 		})
 	}
+}
+
+func recordCard(c *ui.Context, item core.Entry) {
+	result, color, bg := "答错", red, tint
+	if item.Correct {
+		result, color, bg = "答对", green, ui.Hex("#E6F7F1")
+	}
+	card(c).Padding(18, 22).Gap(7).Children(func() {
+		ui.Row(c).Gap(12).MarginBottom(5).Children(func() {
+			label(c, fmt.Sprintf("%02d", item.Num), 15, muted).Bold()
+			label(c, item.Question, 16, ink).Grow(1).Basis(0).Bold()
+			label(c, fmt.Sprintf("累计 %d 分", item.Score), 14, muted)
+			label(c, result, 14, color).Bold().Padding(4, 9).Background(bg).Radius(7)
+		})
+		valid := item.Choice > 0 && item.Choice <= len(item.Options) && item.Options[item.Choice-1] == item.Answer
+		for i, option := range item.Options {
+			selected := valid && i+1 == item.Choice
+			row := ui.Row(c).Gap(12).Padding(8, 12).Radius(8)
+			col := muted
+			if selected {
+				row.Background(bg)
+				col = color
+			}
+			row.Children(func() {
+				label(c, string(rune('A'+i)), 14, col).Bold()
+				label(c, option, 15, col).Grow(1).Basis(0)
+				if selected {
+					label(c, "已选", 14, color).Bold()
+				}
+			})
+		}
+		if !valid {
+			label(c, "已选  "+item.Answer, 15, color).Bold().Padding(8, 12).Background(bg).Radius(8)
+			if len(item.Options) == 0 {
+				label(c, "旧记录未保存其他选项", 13, muted)
+			}
+		}
+	})
 }
 
 func (a *desktop) play(c *ui.Context) {
@@ -129,6 +209,11 @@ func (a *desktop) play(c *ui.Context) {
 		for i, ans := range q.Answers {
 			row := ui.Row(c.Key(i)).Label(ans.Text).Role(ui.RoleButton).Focusable().MinHeight(54).Padding(12, 18).Radius(12).Gap(16)
 			col := line
+			selected := a.choice == i+1
+			if selected {
+				row.Background(tint)
+				col = coral
+			}
 			if !busy {
 				row.Cursor(ui.CursorPointer).OnClick(func() { a.resume(true, i) })
 				if row.Hovered() {
@@ -138,7 +223,10 @@ func (a *desktop) play(c *ui.Context) {
 			}
 			row.Border(1, col).Children(func() {
 				label(c, string(rune('A'+i)), 16, red).Bold()
-				label(c, ans.Text, 16, ink).Grow(1)
+				label(c, ans.Text, 16, ink).Grow(1).Basis(0)
+				if selected {
+					label(c, "已选", 14, red).Bold()
+				}
 			})
 		}
 	})
