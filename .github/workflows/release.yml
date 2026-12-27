@@ -1,9 +1,11 @@
 name: Release
 
 on:
-  push:
-    tags:
-      - 'v[0-9]+.[0-9]+.[0-9]+'
+  workflow_dispatch:
+
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 permissions:
   contents: read
@@ -13,7 +15,24 @@ defaults:
     shell: pwsh
 
 jobs:
+  tag:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      version: ${{ steps.tag.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Tag the selected commit using VERSION
+        id: tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./packaging/release.ps1 -Stage Tag
+
   package:
+    needs: tag
     strategy:
       fail-fast: false
       matrix:
@@ -39,7 +58,9 @@ jobs:
       - run: go test -count=1 ./cmd/... ./internal/...
       - run: go vet ./cmd/... ./internal/...
       - name: Build installer
-        run: ./packaging/build.ps1 -Target '${{ matrix.target }}' -Version $env:GITHUB_REF_NAME
+        env:
+          VERSION_TAG: ${{ needs.tag.outputs.version }}
+        run: ./packaging/build.ps1 -Target '${{ matrix.target }}' -Version $env:VERSION_TAG
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: installer-${{ matrix.target }}
@@ -48,14 +69,17 @@ jobs:
           compression-level: 0
 
   publish:
-    needs: package
+    needs: [tag, package]
     runs-on: ubuntu-latest
+    env:
+      VERSION_TAG: ${{ needs.tag.outputs.version }}
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
@@ -68,13 +92,8 @@ jobs:
       - name: Sign the update manifest
         env:
           MYGO_UPDATE_PRIVATE_KEY: ${{ secrets.MYGO_UPDATE_PRIVATE_KEY }}
-        run: go run ./cmd/sign-release -dir dist -version $env:GITHUB_REF_NAME
+        run: go run ./cmd/sign-release -dir dist -version $env:VERSION_TAG
       - name: Publish only after every asset has uploaded
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          $PSNativeCommandUseErrorActionPreference = $true
-          $assets = @(Get-ChildItem -LiteralPath dist -File)
-          if ($assets.Count -ne 6) { throw 'Expected five installers and update.json' }
-          gh release create $env:GITHUB_REF_NAME --verify-tag --draft --generate-notes $assets.FullName
-          gh release edit $env:GITHUB_REF_NAME --draft=false
+        run: ./packaging/release.ps1 -Stage Publish

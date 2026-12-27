@@ -3,14 +3,16 @@ param(
     [Parameter(Mandatory)]
     [ValidateSet('windows-x64', 'windows-arm64', 'macos-arm64', 'macos-universal', 'linux-x64', IgnoreCase = $false)]
     [string]$Target,
-    [Parameter(Mandatory)]
-    [ValidatePattern('^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$', Options = 'None')]
-    [string]$Version
+    [string]$Version = 'v' + (Get-Content -LiteralPath "$PSScriptRoot/../VERSION" -Raw).Trim()
 )
 
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 Set-StrictMode -Version Latest
+
+if ($Version -cnotmatch '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$') {
+    throw 'Expected a stable version tag such as v1.2.3'
+}
 
 $platform = $Target.Replace('macos', 'darwin').Replace('x64', 'amd64')
 $os, $arch = $platform.Split('-')
