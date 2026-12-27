@@ -50,7 +50,7 @@ func TestSignedWebUpdate(t *testing.T) {
 		}
 		return &http.Response{StatusCode: 200, Body: io.NopCloser(bytes.NewReader(content)), ContentLength: -1}, nil
 	})
-	r, err := check(t.Context(), trusted)
+	r, err := check(t.Context(), "v1.9.0", trusted)
 	if err != nil || r == nil || r.Size != asset.Size {
 		t.Fatalf("signed update: %v, %v", r, err)
 	}
@@ -74,7 +74,7 @@ func TestSignedWebUpdate(t *testing.T) {
 		t.Fatalf("canceled download: %v", err)
 	}
 	data = bytes.ReplaceAll(data, []byte("v1.10.0"), []byte("v1.11.0"))
-	if _, err := check(t.Context(), trusted); err == nil {
+	if _, err := check(t.Context(), "v1.9.0", trusted); err == nil {
 		t.Fatal("accepted modified manifest")
 	}
 }

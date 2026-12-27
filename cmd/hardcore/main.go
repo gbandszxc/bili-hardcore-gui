@@ -1,6 +1,7 @@
 package main
 
 import (
+	appconfig "bili-hardcore-gui"
 	"bili-hardcore-gui/internal/art"
 	"bili-hardcore-gui/internal/bili"
 	"bili-hardcore-gui/internal/core"
@@ -79,6 +80,13 @@ func main() {
 		}
 		cli := filepath.Join(filepath.Dir(exe), "hardcore-cli")
 		log.Fatal(syscall.Exec(cli, append([]string{cli}, os.Args[2:]...), os.Environ()))
+	}
+	if mygo.App.Version() == "" {
+		version, err := appconfig.Version()
+		if err != nil || version == "" {
+			log.Fatal("无法从 mygo.json 读取应用版本")
+		}
+		mygo.App.SetVersion(version)
 	}
 	a := newDesktop()
 	content := ui.View(a.view)

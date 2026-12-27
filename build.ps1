@@ -47,22 +47,11 @@ try {
     $stage = (New-Item -ItemType Directory -Path "tmp\build-$([guid]::NewGuid().ToString('N'))").FullName
     $env:GOTMPDIR = $stage
 
-    $png = [IO.File]::ReadAllBytes((Resolve-Path internal/art/assets/logo.png).Path)
-    [byte[]]$header = 0,0,1,0,1,0,128,128,0,0,1,0,32,0
-    $icon = Join-Path $stage 'app.ico'
-    [IO.File]::WriteAllBytes($icon,
-        ($header + [BitConverter]::GetBytes([int]$png.Length) + [BitConverter]::GetBytes([int]22) + $png))
-    go run github.com/akavel/rsrc@v0.10.2 -arch amd64 -ico $icon -o cmd/hardcore/icon_windows_amd64.syso
-    if ($LASTEXITCODE) { throw 'Icon packaging failed' }
-    Remove-Item -LiteralPath $icon
     go test ./cmd/... ./internal/...
     if ($LASTEXITCODE) { throw 'Tests failed' }
     go vet ./cmd/... ./internal/...
     if ($LASTEXITCODE) { throw 'Go vet failed' }
-    go build -trimpath -ldflags '-s -w -H=windowsgui' -o (Join-Path $stage 'Hardcore.exe') ./cmd/hardcore
-    if ($LASTEXITCODE) { throw 'Desktop build failed' }
-    go build -trimpath -ldflags '-s -w' -o (Join-Path $stage 'hardcore-cli.exe') ./cmd/hardcore-cli
-    if ($LASTEXITCODE) { throw 'CLI build failed' }
+    & "$PSScriptRoot/packaging/build.ps1" -Target windows-x64 -ExecutablesTo $stage
     Publish-Executables
     if (!(Get-ChildItem -LiteralPath $stage -Force)) { Remove-Item -LiteralPath $stage }
 } finally {

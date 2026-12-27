@@ -47,11 +47,11 @@ func get(ctx context.Context, path string) (*http.Response, error) {
 	return res, nil
 }
 
-func Check(ctx context.Context) (*Release, error) {
-	return check(ctx, publicKey)
+func Check(ctx context.Context, current string) (*Release, error) {
+	return check(ctx, current, publicKey)
 }
 
-func check(ctx context.Context, key string) (*Release, error) {
+func check(ctx context.Context, current, key string) (*Release, error) {
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
 	res, err := get(ctx, "latest/download/update.json")
@@ -71,7 +71,7 @@ func check(ctx context.Context, key string) (*Release, error) {
 	if err != nil {
 		return nil, err
 	}
-	return m.selectRelease(Version(), Target())
+	return m.selectRelease(current, Target())
 }
 
 type installation struct {
@@ -81,8 +81,8 @@ type installation struct {
 	keepWork bool
 }
 
-func (r *Release) DownloadAndInstall(ctx context.Context, progress func(int64, float64)) error {
-	if r.name != assetName(r.Version, Target()) || !newer(r.Version, Version()) {
+func (r *Release) DownloadAndInstall(ctx context.Context, current string, progress func(int64, float64)) error {
+	if r.name != assetName(r.Version, Target()) || !newer(r.Version, current) {
 		return errors.New("更新包与当前版本或平台不匹配")
 	}
 	app, err := prepareInstall()

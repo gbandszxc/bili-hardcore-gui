@@ -2,24 +2,25 @@
 param(
     [Parameter(Mandatory)]
     [ValidateSet('Tag', 'Publish')]
-    [string]$Stage
+    [string]$Stage,
+    [Parameter(Mandatory)]
+    [string]$Version
 )
 
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 Set-StrictMode -Version Latest
 
-$version = (Get-Content -LiteralPath "$PSScriptRoot/../VERSION" -Raw).Trim()
-if ($version -cnotmatch '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$') {
-    throw 'VERSION must contain a stable version such as 1.2.3'
+if ($Version -cnotmatch '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\z') {
+    throw 'mygo.json version must be a stable version such as 1.2.3'
 }
-$tag = "v$version"
+$tag = "v$Version"
 if ((git rev-parse HEAD) -cne $env:GITHUB_SHA) {
     throw 'The checkout does not match the selected commit'
 }
 $draft = gh api --paginate "repos/$env:GITHUB_REPOSITORY/releases?per_page=100" --jq ".[] | select(.tag_name == `"$tag`") | .draft"
 if ($draft -eq 'false') {
-    throw "$tag is already published. Update VERSION before releasing again."
+    throw "$tag is already published. Update the version in mygo.json before releasing again."
 }
 
 if (git tag --list $tag) {
@@ -38,7 +39,7 @@ if ($Stage -eq 'Tag') {
     return
 }
 
-if ($env:VERSION_TAG -cne $tag) { throw 'Build version does not match VERSION' }
+if ($env:VERSION_TAG -cne $tag) { throw 'Build version does not match mygo.json' }
 $assets = @(Get-ChildItem -LiteralPath dist -File)
 if ($assets.Count -ne 6 -or $assets.Name -cnotcontains 'update.json') {
     throw 'Expected five installers and update.json'

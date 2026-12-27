@@ -29,7 +29,7 @@
 
 ## 本地开发
 
-在 Windows 上安装 Go，在项目根目录用 PowerShell 构建并启动。
+在 Windows 上安装 Go，在项目根目录用 PowerShell 7.4 或更高版本构建并启动。
 
 ```powershell
 .\dev.ps1 build
@@ -38,22 +38,24 @@
 
 两个可执行文件请放在一起，方便 CLI 唤起验证窗口。更多开发命令见 `.\dev.ps1 -h`。
 
-用 `.\dev.ps1 preview-update` 离线预览检查更新、下载进度、取消和失败重试。也可运行 `go run -tags debug ./cmd/hardcore --preview-update`。预览不会读取账号配置、联网或安装软件。普通源码构建的版本为 `v0.0.0`。
+用 `.\dev.ps1 preview-update` 离线预览检查更新、下载进度、取消和失败重试。也可运行 `go run -tags debug ./cmd/hardcore --preview-update`。预览不会读取账号配置、联网或安装软件。
+
+根目录的 [mygo.json](mygo.json) 统一管理应用版本号、标识、入口、图标和各平台的打包格式。应用用 `mygo.App.Version()` 获取版本。直接用 `go run` 启动时，版本号取自编译时嵌入的同一份配置。
 
 ## 发版
 
 [Release 工作流](.github/workflows/release.yml) 仅支持手动触发。推送分支或标签都不会自动发版。
 
-1. 将根目录 [VERSION](VERSION) 改为要发布的版本号，如 `1.2.3`，不带 `v`，随代码提交并推送。
+1. 将 [mygo.json](mygo.json) 的 `version` 字段改为要发布的版本号，如 `"1.2.3"`，不带 `v`，随代码提交并推送。
 2. 打开 [Actions → Release](https://github.com/gbandszxc/bili-hardcore-gui/actions/workflows/release.yml)，点 **Run workflow**，选择要发布的分支并确认。
 3. 工作流在本次选定的提交上创建 `v1.2.3` 标签，随后并行测试、打包。五个目标全部通过后，工作流签署 `update.json`，将它和五个安装包上传到草稿，上传完成后公开 Release。
 
-构建中断时可在同一次运行中重试失败任务。标签已指向同一提交时可复用，指向其他提交或该版本已发布时流程会停止。若需要修改代码后重新发版，请更新 `VERSION`，工作流不会移动旧标签。
+构建中断时可在同一次运行中重试失败任务。标签已指向同一提交时可复用，指向其他提交或该版本已发布时流程会停止。若需要修改代码后重新发版，请更新 `mygo.json` 的 `version`，工作流不会移动旧标签。
 
 仓库 Actions Secret `MYGO_UPDATE_PRIVATE_KEY` 保存 Base64 Ed25519 私钥，必须与 [内置更新公钥](internal/update/manifest.go) 配对，请勿提交到仓库。Windows 未配置 Authenticode，macOS 使用临时签名，未做 Apple 公证。
 
 更新检查直接读取 GitHub 网页地址 `/releases/latest/download/update.json`，不依赖 GitHub API。客户端先验证清单签名，再比较版本号，最后按清单校验下载文件的字节数和 SHA-256。第一个包含签名清单的正式版发布前，检查时会提示暂未提供更新文件。
 
-本地打包使用 PowerShell 7.4 及以上版本和 `go.mod` 指定的 Go 工具链。在 Windows 上运行 `.\packaging\build.ps1 -Target windows-x64`，默认读取 `VERSION`，可用 `-Version v1.2.3` 临时覆盖。其他目标为 `windows-arm64`、`macos-arm64`、`macos-universal`、`linux-x64`。DMG 在 macOS 上制作，AppImage 在 Linux 上制作。打包脚本独立使用 MyGo CLI v1.0.0-beta.17，应用运行库保持 v0.11.1。
+本地打包使用 PowerShell 7.4 及以上版本和 `go.mod` 指定的 Go 工具链。在 Windows 上运行 `.\packaging\build.ps1 -Target windows-x64`，MyGo 直接读取根目录的 `mygo.json`。其他目标为 `windows-arm64`、`macos-arm64`、`macos-universal`、`linux-x64`。DMG 在 macOS 上制作，AppImage 在 Linux 上制作。打包脚本独立使用 MyGo CLI v1.0.0-beta.17，应用运行库保持 v0.11.1。
 
 [MIT 许可](LICENSE)

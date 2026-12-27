@@ -56,14 +56,14 @@ try {
         $env:GOTMPDIR = (New-Item -ItemType Directory -Force -Path 'tmp').FullName
         switch ($command) {
             'test'   { go test -count=1 ./cmd/... ./internal/... }
-            'fmt'    { go fmt ./cmd/... ./internal/... }
+            'fmt'    { go fmt . ./cmd/... ./internal/... }
             'run'    { go run ./cmd/hardcore }
             'replay' { go run ./cmd/hardcore --replay }
             'preview-update' { go run -tags debug ./cmd/hardcore --preview-update }
             'check'  {
                 $goRoot = go env GOROOT
                 if ($LASTEXITCODE) { exit $LASTEXITCODE }
-                $unformatted = & (Join-Path $goRoot 'bin\gofmt.exe') -l cmd internal
+                $unformatted = & (Join-Path $goRoot 'bin\gofmt.exe') -l config.go cmd internal
                 if ($LASTEXITCODE) { exit $LASTEXITCODE }
                 if ($unformatted) {
                     $unformatted | Write-Host

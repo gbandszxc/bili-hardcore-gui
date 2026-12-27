@@ -32,11 +32,15 @@ type updatePanel struct {
 
 type updateJob func(context.Context, *update.Release, func(int64, float64)) (*update.Release, error)
 
+func currentVersion() string {
+	return "v" + strings.TrimPrefix(mygo.App.Version(), "v")
+}
+
 func runUpdate(ctx context.Context, release *update.Release, progress func(int64, float64)) (*update.Release, error) {
 	if release == nil {
-		return update.Check(ctx)
+		return update.Check(ctx, currentVersion())
 	}
-	return release, release.DownloadAndInstall(ctx, progress)
+	return release, release.DownloadAndInstall(ctx, currentVersion(), progress)
 }
 
 func (a *desktop) startUpdate(release *update.Release) {
@@ -120,7 +124,7 @@ func (a *desktop) updateDialog(c *ui.Context) {
 			ui.Image(c, a.icon("logo")).Size(44, 44)
 			ui.Column(c).Gap(5).Grow(1).Children(func() {
 				label(c, title, 20, ink).Bold()
-				label(c, "硬核试炼 "+update.Version()+"    ·    "+updateTarget, 13, muted)
+				label(c, "硬核试炼 "+currentVersion()+"    ·    "+updateTarget, 13, muted)
 			})
 			if a.simulateUpdate != nil {
 				label(c, "预览", 13, red).Bold().Padding(5, 10).Background(tint).Radius(8)

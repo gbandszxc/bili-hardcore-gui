@@ -1,6 +1,7 @@
 /tmp/
 /dist/
 /build/
+/resources/*/hardcore-cli
 /.mygo/
 /.codegraph/
 /.codex/

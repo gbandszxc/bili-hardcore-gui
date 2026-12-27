@@ -1,0 +1,18 @@
+{
+  "name": "Hardcore",
+  "version": "1.0.1",
+  "identifier": "io.github.gbandszxc.hardcore",
+  "publisher": "gbandszxc",
+  "license": "MIT",
+  "main": "./cmd/hardcore",
+  "icon": "internal/art/assets/logo.png",
+  "windows": {
+    "displayName": "硬核试炼"
+  },
+  "macos": {
+    "formats": ["dmg"]
+  },
+  "linux": {
+    "formats": ["appimage"]
+  }
+}

@@ -20,7 +20,6 @@ const (
 )
 
 var (
-	version  = "v0.0.0"
 	target   string
 	stable   = regexp.MustCompile(`^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$`)
 	suffixes = map[string]string{
@@ -31,8 +30,6 @@ var (
 		"linux-x64":       ".AppImage",
 	}
 )
-
-func Version() string { return version }
 
 func Target() string {
 	if target != "" {

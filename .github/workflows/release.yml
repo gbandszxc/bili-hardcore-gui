@@ -25,11 +25,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-      - name: Tag the selected commit using VERSION
+      - name: Tag the selected commit using mygo.json
         id: tag
         env:
           GH_TOKEN: ${{ github.token }}
-        run: ./packaging/release.ps1 -Stage Tag
+        run: |
+          $config = Get-Content -LiteralPath mygo.json -Raw | ConvertFrom-Json
+          ./packaging/release.ps1 -Stage Tag -Version $config.version
 
   package:
     needs: tag
@@ -60,7 +62,7 @@ jobs:
       - name: Build installer
         env:
           VERSION_TAG: ${{ needs.tag.outputs.version }}
-        run: ./packaging/build.ps1 -Target '${{ matrix.target }}' -Version $env:VERSION_TAG
+        run: ./packaging/build.ps1 -Target '${{ matrix.target }}'
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: installer-${{ matrix.target }}
@@ -96,4 +98,6 @@ jobs:
       - name: Publish only after every asset has uploaded
         env:
           GH_TOKEN: ${{ github.token }}
-        run: ./packaging/release.ps1 -Stage Publish
+        run: |
+          $config = Get-Content -LiteralPath mygo.json -Raw | ConvertFrom-Json
+          ./packaging/release.ps1 -Stage Publish -Version $config.version
