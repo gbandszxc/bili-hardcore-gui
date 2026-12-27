@@ -173,6 +173,13 @@ func execute(args []string, in io.Reader, out io.Writer) int {
 	case errors.Is(err, core.ErrCaptcha) || errors.As(err, &api) && api.Code == 41051:
 		c.emit("captcha_required", "请运行 verify 或 prepare 并由本人输入验证码", nil)
 		return 4
+	case bili.IsUnavailable(err):
+		if member, _ := c.B.SeniorMember(ctx); member {
+			c.emit("already_member", "当前账号已是硬核会员", nil)
+			return 0
+		}
+		c.emit("unavailable", "当前无法开始新试炼，请查看成绩和剩余机会", nil)
+		return 7
 	case errors.Is(err, errVerificationCancelled):
 		c.emit("verification_cancelled", "已关闭验证窗口，请重新运行 verify", nil)
 		return 4
@@ -225,6 +232,9 @@ func (c *cli) dispatch(ctx context.Context, o options) error {
 	}
 	switch o.command {
 	case "verify":
+		if member, _ := c.B.SeniorMember(ctx); member {
+			return c.emit("already_member", "当前账号已是硬核会员", nil)
+		}
 		if err := c.verify(ctx, o.ids); err != nil {
 			return err
 		}
@@ -278,6 +288,7 @@ func runConfig(cfg llm.Config, o options) llm.Config {
 	if o.modelURL != "" {
 		cfg.BaseURL = o.modelURL
 		cfg.APIKey = ""
+		cfg.ExtraJSON = ""
 		cfg.EnableThinking = false
 	}
 	if o.model != "" {

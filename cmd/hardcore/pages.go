@@ -5,22 +5,22 @@ import (
 	"bili-hardcore-gui/internal/core"
 	"fmt"
 	"github.com/egoist/mygo/ui"
+	"math"
+	"time"
 )
 
 func (a *desktop) settingsView(c *ui.Context) {
 	busy := a.busy != ""
 	label(c, "模型设置", 26, ink).Bold()
 	ui.Row(c).Gap(20).AlignItems(ui.Start).Children(func() {
-		card(c).Grow(1).Basis(0).Gap(12).Children(func() {
-			ui.Row(c).Gap(10).Children(func() {
-				small(c, "当前配置", busy, func() { a.selectEndpoint(a.config.BaseURL, true) })
-				small(c, "Magpie 本机", busy, func() { a.selectEndpoint(magpieURL, false); a.fetchModels() })
-				small(c, "自定义接口", busy, func() { a.selectEndpoint("", false) })
-			})
+		card(c).Grow(1).Basis(0).Gap(10).Children(func() {
+			a.providers(c, busy)
 			label(c, "Chat Completions 接口地址", 14, muted)
 			urlField := ui.TextInput(c.Key("address"), &a.draft.BaseURL).Label("接口地址").Height(42).Radius(10).FontSize(15).Placeholder("https://example.com/v1 或本机网关地址").Disabled(busy)
 			if urlField.Changed() {
 				a.resetCatalog()
+				a.provider = providerName(a.draft.BaseURL)
+				a.draft.ExtraJSON = ""
 			}
 			hint := "本机免密服务可留空"
 			same := a.config.APIKey != "" && a.draft.BaseURL == a.config.BaseURL
@@ -49,24 +49,17 @@ func (a *desktop) settingsView(c *ui.Context) {
 			})
 			ui.Row(c).Gap(10).Children(func() {
 				if len(a.models) > 0 && !a.customModel {
-					ui.Combobox(c.Key("list"), &a.draft.Model, a.models).Label("可用模型").Placeholder("点击或输入关键词搜索").Grow(1).Basis(0).Height(42).Radius(10).FontSize(15).Disabled(busy)
+					a.picker(c, busy)
 				} else {
 					ui.TextInput(c.Key("typedModel"), &a.draft.Model).Label("模型名称").Placeholder("可直接填写模型 ID").Grow(1).Basis(0).Height(42).Radius(10).FontSize(15).Disabled(busy)
 				}
 				small(c, "获取模型", busy || a.draft.BaseURL == "", a.fetchModels)
 			})
 
-			ui.Row(c).Gap(24).Margin(6, 0).Children(func() {
-				ui.Checkbox(c.Key("thinking"), &a.draft.EnableThinking, "深度思考").Disabled(busy)
-				ui.Checkbox(c.Key("fast"), &a.draft.EnableFastMode, "快速答题").Disabled(busy)
-			})
-			ui.Row(c).Gap(12).Children(func() {
-				small(c, "测试连接", busy, func() { a.settings(true) })
-				ui.Spacer(c)
-				action(c, "保存设置", busy, func() { a.settings(false) })
-			})
+			a.depth(c, busy)
+			a.advancedSettings(c, busy)
 		})
-		card(c).Width(305).Gap(16).Children(func() {
+		card(c).Width(260).Gap(16).Children(func() {
 			label(c, "账号与数据", 18, ink).Bold()
 			if a.logged {
 				label(c, fmt.Sprintf("已登录  ·  Lv.%d", a.account.Level), 15, green)
@@ -94,6 +87,8 @@ func (a *desktop) settingsView(c *ui.Context) {
 					a.question = bili.Question{}
 					a.mid = ""
 					a.logged = false
+					a.senior = false
+					a.unavailable = false
 					a.history = nil
 					a.page = 0
 					a.done = false
@@ -169,7 +164,11 @@ func (a *desktop) play(c *ui.Context) {
 	})
 	ui.Row(c).Gap(16).Children(func() {
 		if busy {
-			label(c, "答题进行中，停止后可切换为手动作答。", 14, muted)
+			if a.progress != "" {
+				a.modelActivity(c)
+			} else {
+				label(c, a.busy+"…", 14, muted)
+			}
 		} else {
 			small(c, "返回首页", false, func() { a.question = bili.Question{} })
 			label(c, "点击选项直接提交本题", 14, muted)
@@ -185,10 +184,67 @@ func (a *desktop) finished(c *ui.Context) {
 		label(c, fmt.Sprintf("%d 分", a.result.Score), 48, coral).Bold()
 		if a.result.Pass {
 			label(c, "恭喜，已通过试炼！", 22, green).Bold()
+		} else {
+			label(c, "本轮未通过", 20, muted)
 		}
 		ui.Row(c).Gap(14).Children(func() {
-			small(c, "查看记录", false, func() { a.page = 1 })
-			action(c, "返回首页", false, func() { a.done = false; a.reload() })
+			a.resultButtons(c, "返回首页", func() { a.done = false; a.reload() })
 		})
+	})
+}
+
+func (a *desktop) resultButtons(c *ui.Context, primary string, fn func()) {
+	busy := a.busy != ""
+	ui.Button(c.Key("records"), "查看记录").Size(132, 44).Radius(12).FontSize(15).FontWeight(600).Disabled(busy).OnClick(func() { a.page = 1 })
+	ui.PrimaryButton(c.Key("next"), primary).Size(132, 44).Radius(12).FontSize(15).FontWeight(600).Disabled(busy).OnClick(fn)
+}
+
+func (a *desktop) membership(c *ui.Context) {
+	title, desc := "试炼暂不可用", "当前无法开启新一轮试炼，请稍后同步状态。"
+	if a.senior {
+		title = "你已是硬核会员"
+		desc = "身份已由哔哩哔哩确认，当前无需再次答题。"
+	} else if a.hasResult && a.result.Chance == 0 {
+		desc = "本轮答题机会已用完，开放时间请以哔哩哔哩客户端为准。"
+	}
+	a.bannerView(c, title, desc)
+	card(c).Center().Padding(36).Gap(18).Children(func() {
+		if a.hasResult {
+			col := muted
+			state := "最近一次试炼"
+			if a.result.Pass {
+				col = green
+				state = "已通过试炼"
+			}
+			label(c, state, 16, col).Bold().Padding(6, 18).Background(paper).Radius(16)
+			ui.Row(c).Gap(8).Children(func() {
+				label(c, fmt.Sprint(a.result.Score), 62, coral).Bold()
+				label(c, "分", 23, ink).Bold().MarginTop(24)
+			})
+			if len(a.history) > 0 {
+				label(c, fmt.Sprintf("本轮记录  %d  题", len(a.history)), 14, muted)
+			}
+		} else {
+			label(c, "暂时无法获取试炼成绩", 16, muted)
+		}
+		ui.Row(c).Gap(14).MarginTop(6).Children(func() { a.resultButtons(c, "刷新状态", a.reload) })
+	})
+}
+
+func (a *desktop) modelActivity(c *ui.Context) {
+	c.After(60 * time.Millisecond)
+	elapsed := time.Since(a.modelStarted).Seconds()
+	ui.Row(c).FillWidth().Height(44).Radius(12).Padding(0, 16).Gap(12).Background(tint).Children(func() {
+		ui.Row(c).Gap(3).Children(func() {
+			for i := range 5 {
+				height := float32(5 + 11*(1+math.Sin(elapsed*6-float64(i)*1.2))/2)
+				ui.Box(c).Size(3, height).Radius(2).Background(coral)
+			}
+		})
+		label(c, a.config.Model, 14, red).MaxWidth(220).NoWrap().Bold()
+		ui.Box(c).Grow(1).Height(26).Clip().Justify(ui.Center).Children(func() {
+			label(c, a.progress, 14, ink).NoWrap().Translate(0, float32(18*math.Max(0, 1-time.Since(a.stageStarted).Seconds()*5)))
+		})
+		label(c, fmt.Sprintf("%.1f 秒", elapsed), 13, muted)
 	})
 }

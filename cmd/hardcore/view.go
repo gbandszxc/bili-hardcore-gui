@@ -3,6 +3,7 @@ package main
 import (
 	"bili-hardcore-gui/internal/art"
 	"bili-hardcore-gui/internal/bili"
+	"bili-hardcore-gui/internal/core"
 	"fmt"
 	"github.com/egoist/mygo/ui"
 	"slices"
@@ -30,11 +31,11 @@ func card(c *ui.Context) ui.Element {
 }
 
 func action(c *ui.Context, name string, disabled bool, fn func()) {
-	ui.PrimaryButton(c.Key(name), name).Height(46).Radius(12).FontSize(16).Bold().Disabled(disabled).OnClick(fn)
+	ui.PrimaryButton(c.Key(name), name).Height(38).Radius(10).FontSize(14).FontWeight(600).Disabled(disabled).OnClick(fn)
 }
 
 func small(c *ui.Context, name string, disabled bool, fn func()) {
-	ui.Button(c.Key(name), name).Height(34).Radius(9).FontSize(13).Disabled(disabled).OnClick(fn)
+	ui.Button(c.Key(name), name).Padding(6, 10).Height(38).Radius(10).FontSize(14).Disabled(disabled).OnClick(fn)
 }
 
 func (a *desktop) icon(name string) *ui.Bitmap {
@@ -70,7 +71,11 @@ func (a *desktop) view(c *ui.Context) {
 			}
 			ui.Spacer(c)
 			if a.logged {
-				ui.Box(c).Size(8, 8).Radius(4).Background(green)
+				if a.senior {
+					label(c, "硬核会员", 13, ui.Hex("#825017")).Bold().Padding(5, 10).Background(ui.Hex("#FFEBC4")).Radius(8)
+				} else {
+					ui.Box(c).Size(8, 8).Radius(4).Background(green)
+				}
 				label(c, a.account.Name, 14, ink).MaxWidth(138).NoWrap()
 				label(c, fmt.Sprintf("Lv.%d", a.account.Level), 12, red).Bold().Padding(4, 8).Background(tint).Radius(6)
 			} else {
@@ -90,6 +95,8 @@ func (a *desktop) view(c *ui.Context) {
 						a.loginView(c)
 					case !a.logged:
 						a.welcome(c)
+					case a.senior || a.unavailable:
+						a.membership(c)
 					case a.done:
 						a.finished(c)
 					case a.question.ID > 0:
@@ -123,7 +130,9 @@ func (a *desktop) view(c *ui.Context) {
 				}
 				label(c, "当前模型   "+model, 13, muted)
 				ui.Spacer(c)
-				small(c, "同步状态", false, a.reload)
+				if !(a.page == 0 && (a.senior || a.unavailable)) {
+					small(c, "同步状态", false, a.reload)
+				}
 			}
 		})
 	})
@@ -242,6 +251,16 @@ func (a *desktop) toggle(name string) {
 		a.selected = append(a.selected, name)
 	} else {
 		a.fail("最多选 3 个分类，请先取消一个")
+		return
+	}
+	if a.mid != "" && len(a.verifyIDs) == 0 {
+		e, err := core.Open()
+		if err == nil && e.Auth.MID == a.mid {
+			err = e.SavePreferences(a.selected)
+		}
+		if err != nil {
+			a.fail("分类偏好保存失败，请稍后重试")
+		}
 	}
 }
 

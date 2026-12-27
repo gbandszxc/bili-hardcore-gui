@@ -92,3 +92,28 @@ func (c *Client) Account(ctx context.Context) (Account, error) {
 	err := c.call(ctx, http.MethodGet, "https://app.bilibili.com/x/v2/account/myinfo", url.Values{"access_key": {c.auth.AccessToken}}, &account)
 	return account, err
 }
+
+// SeniorMember checks the current badge independently of historical quiz scores.
+func (c *Client) SeniorMember(ctx context.Context) (bool, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, api+"/x/web-interface/nav", nil)
+	if err != nil {
+		return false, err
+	}
+	req.Header.Set("Cookie", c.auth.Cookie)
+	req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)")
+	data, err := c.fetch(req)
+	if err != nil {
+		return false, err
+	}
+	var nav struct {
+		Code int
+		Data struct {
+			MID    json.Number
+			Senior *int `json:"is_senior_member"`
+		}
+	}
+	if json.Unmarshal(data, &nav) != nil || nav.Code != 0 || nav.Data.Senior == nil || nav.Data.MID.String() != c.auth.MID {
+		return false, errors.New("未能确认当前账号的硬核会员身份")
+	}
+	return *nav.Data.Senior == 1, nil
+}

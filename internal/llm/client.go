@@ -26,6 +26,7 @@ type Config struct {
 	EnableThinking  bool   `json:"enable_thinking"`
 	ReasoningEffort string `json:"reasoning_effort"`
 	EnableFastMode  bool   `json:"enable_fast_mode"`
+	ExtraJSON       string `json:"extra_json,omitempty"`
 }
 
 var client = &http.Client{
@@ -35,7 +36,10 @@ var client = &http.Client{
 }
 
 func Validate(c Config) error {
-	_, err := endpoint(c)
+	if _, err := endpoint(c); err != nil {
+		return err
+	}
+	_, err := extraParams(c)
 	return err
 }
 
@@ -189,7 +193,11 @@ func networkError(ctx context.Context, err error) error {
 	return errors.New("模型连接失败，请检查网络、证书和接口地址")
 }
 
-func payload(c Config, host, prompt string) []byte {
+func payload(c Config, host, prompt string) ([]byte, error) {
+	extra, err := extraParams(c)
+	if err != nil {
+		return nil, err
+	}
 	model := strings.TrimSpace(c.Model)
 	body := map[string]any{"model": model, "stream": false, "messages": []map[string]string{{"role": "user", "content": prompt}}}
 	limit := 128
@@ -197,7 +205,11 @@ func payload(c Config, host, prompt string) []byte {
 		limit = 4096
 	}
 	effort := strings.ToLower(strings.TrimSpace(c.ReasoningEffort))
-	if effort == "" {
+	switch effort {
+	case "low", "medium", "high", "max":
+	case "xhigh":
+		effort = "max"
+	default:
 		effort = "high"
 	}
 	thinking := "disabled"
@@ -207,6 +219,9 @@ func payload(c Config, host, prompt string) []byte {
 	// Never infer provider capabilities from a gateway's model alias.
 	switch host {
 	case "api.openai.com":
+		if effort == "max" {
+			effort = "xhigh"
+		}
 		body["max_completion_tokens"] = limit
 		if c.EnableThinking {
 			body["reasoning_effort"] = effort
@@ -223,18 +238,41 @@ func payload(c Config, host, prompt string) []byte {
 		body["max_tokens"] = limit
 		body["thinking"] = map[string]string{"type": thinking}
 		if c.EnableThinking && host == "api.deepseek.com" {
+			if effort == "medium" {
+				effort = "high"
+			}
 			body["reasoning_effort"] = effort
 		}
 	case "api.siliconflow.cn", "api.siliconflow.com":
 		body["max_tokens"] = limit
 		body["enable_thinking"] = c.EnableThinking
+	default:
+		if c.EnableThinking {
+			body["reasoning_effort"] = effort
+		}
 	}
-	b, _ := json.Marshal(body)
-	return b
+	// A custom token cap replaces the default even when the provider uses
+	// another spelling. Do not transmit both limits in a single request.
+	if _, ok := extra["max_tokens"]; ok {
+		delete(body, "max_completion_tokens")
+	}
+	if _, ok := extra["max_completion_tokens"]; ok {
+		delete(body, "max_tokens")
+	}
+	for k, v := range extra {
+		body[k] = v
+	}
+	return json.Marshal(body)
 }
 
 // Answer returns a zero-based choice. Ambiguous model output must not result in a submission.
 func Answer(ctx context.Context, c Config, question string, options, categories []string) (int, error) {
+	return AnswerWithProgress(ctx, c, question, options, categories, nil)
+}
+
+// AnswerWithProgress reports lifecycle events synchronously on the caller's
+// goroutine. Neither content nor private reasoning is forwarded to the UI.
+func AnswerWithProgress(ctx context.Context, c Config, question string, options, categories []string, progress func(string)) (int, error) {
 	u, err := endpoint(c)
 	if err != nil {
 		return -1, err
@@ -247,11 +285,22 @@ func Answer(ctx context.Context, c Config, question string, options, categories 
 	for i, s := range options {
 		fmt.Fprintf(&p, "%d. %s\n", i+1, s)
 	}
-	data, err := request(ctx, c, u, payload(c, strings.ToLower(u.Hostname()), p.String()))
+	body, err := payload(c, strings.ToLower(u.Hostname()), p.String())
+	if err != nil {
+		return -1, err
+	}
+	if err = ctx.Err(); err != nil {
+		return -1, err
+	}
+	if progress != nil {
+		progress("正在请求模型，等待响应")
+	}
+	data, err := request(ctx, c, u, body)
 	if err != nil {
 		return -1, err
 	}
 	var response struct {
+		Usage   json.RawMessage `json:"usage"`
 		Choices []struct {
 			Message      struct{ Content string }
 			FinishReason string `json:"finish_reason"`
@@ -260,11 +309,37 @@ func Answer(ctx context.Context, c Config, question string, options, categories 
 	if json.Unmarshal(data, &response) != nil || len(response.Choices) == 0 {
 		return -1, errors.New("未收到有效的 Chat Completions 响应，请检查接口地址")
 	}
+	if progress != nil {
+		stage := "正在校验选项"
+		if tokens := reasoningTokens(response.Usage); tokens > 0 {
+			stage = fmt.Sprintf("正在校验选项 · 推理用量 %d tokens", tokens)
+		}
+		progress(stage)
+	}
+	if err = ctx.Err(); err != nil {
+		return -1, err
+	}
 	choice := response.Choices[0]
 	if choice.FinishReason == "length" {
 		return -1, errors.New("模型输出被截断，请调整思考设置")
 	}
 	return parseChoice(choice.Message.Content, len(options))
+}
+
+func reasoningTokens(raw json.RawMessage) int64 {
+	var usage struct {
+		Reasoning int64 `json:"reasoning_tokens"`
+		Details   struct {
+			Reasoning int64 `json:"reasoning_tokens"`
+		} `json:"completion_tokens_details"`
+	}
+	if json.Unmarshal(raw, &usage) != nil {
+		return 0
+	}
+	if usage.Reasoning > 0 {
+		return usage.Reasoning
+	}
+	return usage.Details.Reasoning
 }
 
 var answerPattern = regexp.MustCompile(`^(?:(?:答案|回答|选项)\s*[:：]?\s*)?([1-9][0-9]?|[A-Za-z])[.。]?$`)

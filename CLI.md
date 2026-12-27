@@ -28,7 +28,7 @@ CLI 与桌面应用共用本机配置和答题记录。请先在 GUI 中填写�
 
 `models` 按服务端顺序返回去重后的模型 ID 数组，字段为 `data`。省略 `--url` 时使用已保存的地址和密钥。显式传入地址时始终匿名请求，不读取本机配置。不需要预先选择模型，请勿把密钥放进 URL。
 
-本机 Magpie 等兼容网关可以使用 `localhost:端口` 或 `127.0.0.1:端口`，请按实际监听端口替换示例中的 8080。回环地址允许 HTTP 且可不填密钥，远程服务要求 HTTPS。只填主机时默认使用 `/v1`，也可以填写网关前缀、完整 `/models` 或 `/chat/completions` 地址。程序保留自定义路径前缀，自动切换到查询或答题接口。通用网关收到的答题请求仅含 `model`、`messages`、`stream: false`，不根据模型名推断供应商参数。
+本机 Magpie 等兼容网关可以使用 `localhost:端口` 或 `127.0.0.1:端口`，请按实际监听端口替换示例中的 8080。回环地址允许 HTTP 且可不填密钥，远程服务要求 HTTPS。只填主机时默认使用 `/v1`，也可以填写网关前缀、完整 `/models` 或 `/chat/completions` 地址。程序保留自定义路径前缀，自动切换到查询或答题接口。关闭思考且高级参数留空时，通用网关收到的答题请求仅含 `model`、`messages`、`stream: false`，不根据模型名推断供应商参数。
 
 ## 在桌面窗口中完成验证
 
@@ -87,13 +87,14 @@ if ($step.status -eq 'captcha_ready') {
 
 | 退出码 | 状态 | 下一步 |
 | --- | --- | --- |
-| 0 | help、status、models、history、categories、connected、logged_in、captcha_ready、question、submitted、result、finished、limit_reached | 按状态继续或结束 |
+| 0 | help、status、models、already_member、history、categories、connected、logged_in、captcha_ready、question、submitted、result、finished、limit_reached | 按状态继续或结束 |
 | 1 | error | 检查说明，提交结果不明时先查询当前题目 |
 | 2 | usage | 检查参数 |
 | 3 | login_required | 让用户扫码登录 |
 | 4 | captcha_required、verification_cancelled | 由用户选择重新运行 verify 或 prepare |
 | 5 | busy | 等待其他任务结束或检查目录权限 |
 | 6 | model_required | 在 GUI 中补全模型配置 |
+| 7 | unavailable | 当前无法开启新试炼，使用 result 核对机会和成绩 |
 | 130 | cancelled | 用户中止 |
 
-登录、验证和开始命令会先输出中间事件，`run` 每题输出一次 `submitted`，整轮结束时 `finished` 携带与 `result` 相同的成绩字段。以最后一条事件和进程退出码判断结果。CLI 不输出 API Key、Cookie、登录令牌、验证码令牌或选项哈希。
+收到 `already_member` 表示账号已是硬核会员，不需要继续申请试炼。登录、验证和开始命令会先输出中间事件，`run` 每题输出一次 `submitted`，整轮结束时 `finished` 携带与 `result` 相同的成绩字段。以最后一条事件和进程退出码判断结果。CLI 不输出 API Key、Cookie、登录令牌、验证码令牌或选项哈希。

@@ -157,3 +157,23 @@ func TestCancelAndRedact(t *testing.T) {
 		t.Fatalf("cancellation %v", err)
 	}
 }
+
+func TestBadgeIsIndependentOfTrialLimit(t *testing.T) {
+	c := testClient(func(r *http.Request) (*http.Response, error) {
+		if r.URL.Path == "/x/web-interface/nav" {
+			if r.URL.RawQuery != "" || r.Header.Get("Cookie") == "" {
+				t.Fatal("unexpected nav request")
+			}
+			return response(200, `{"code":0,"data":{"mid":171,"is_senior_member":1}}`)
+		}
+		return response(200, `{"code":41099,"message":"41099"}`)
+	})
+	_, err := c.Categories(t.Context())
+	if !IsUnavailable(err) || strings.Contains(err.Error(), "41099") {
+		t.Fatal(err)
+	}
+	ok, err := c.SeniorMember(t.Context())
+	if err != nil || !ok {
+		t.Fatal(err)
+	}
+}

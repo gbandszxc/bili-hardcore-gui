@@ -180,3 +180,30 @@ func (e *Engine) TakeChallenge() (string, error) {
 	}
 	return ch.Token, nil
 }
+
+// Preferred categories are independent of the previous trial's prompt context.
+type preferences struct {
+	MID   string
+	Names []string
+}
+
+func (e *Engine) PreferredCategories() []string {
+	defaults := []string{"鬼畜", "文史", "知识"}
+	b, err := os.ReadFile(filepath.Join(e.Dir, "preference.bin"))
+	if err != nil {
+		return defaults
+	}
+	b, err = protect(b, false)
+	if err != nil {
+		return defaults
+	}
+	var prefs preferences
+	if json.Unmarshal(b, &prefs) != nil || prefs.MID != e.Auth.MID || len(prefs.Names) > 3 {
+		return defaults
+	}
+	return prefs.Names
+}
+
+func (e *Engine) SavePreferences(names []string) error {
+	return e.save("preference", preferences{MID: e.Auth.MID, Names: names})
+}

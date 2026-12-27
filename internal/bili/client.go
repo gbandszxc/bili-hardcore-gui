@@ -31,7 +31,13 @@ type APIError struct {
 }
 
 func (e *APIError) Error() string {
-	return fmt.Sprintf("B 站返回 %d · %s", e.Code, e.Message)
+	if e.Code == 41099 {
+		return "当前无法开始新的试炼，请查看会员状态或稍后再试"
+	}
+	if e.Message == "" || e.Message == strconv.Itoa(e.Code) {
+		return "B 站暂时无法处理请求，请稍后重试"
+	}
+	return "B 站提示：" + e.Message
 }
 
 type Auth struct {
@@ -169,4 +175,9 @@ func (c *Client) fetch(req *http.Request) ([]byte, error) {
 		}
 		return data, nil
 	}
+}
+
+func IsUnavailable(err error) bool {
+	var e *APIError
+	return errors.As(err, &e) && e.Code == 41099
 }

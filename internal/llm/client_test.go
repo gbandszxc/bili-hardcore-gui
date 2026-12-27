@@ -21,14 +21,22 @@ func TestLegacyConfig(t *testing.T) {
 	if err != nil || u.String() != c.BaseURL {
 		t.Fatal("invalid URL")
 	}
-	body := string(payload(c, u.Hostname(), "question"))
+	raw, err := payload(c, u.Hostname(), "question")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := string(raw)
 	for _, token := range []string{`"thinking":{"type":"enabled"}`, `"reasoning_effort":"max"`, `"max_tokens":4096`, `"model":"deepseek-flash"`} {
 		if !strings.Contains(body, token) {
 			t.Errorf("missing %s", token)
 		}
 	}
 	c.EnableThinking = false
-	body = string(payload(c, u.Hostname(), "question"))
+	raw, err = payload(c, u.Hostname(), "question")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body = string(raw)
 	if !strings.Contains(body, `"thinking":{"type":"disabled"}`) || strings.Contains(body, "reasoning_effort") {
 		t.Error("bad thinking flags")
 	}
@@ -155,7 +163,7 @@ func TestGatewayModelsAndAnswer(t *testing.T) {
 		t.Fatal(ids, err)
 	}
 	cfg.Model = "grok-local"
-	cfg.EnableThinking = true
+	cfg.EnableThinking = false
 	idx, err := Answer(t.Context(), cfg, "问题", []string{"甲", "乙"}, nil)
 	if err != nil || idx != 1 {
 		t.Fatal(idx, err)

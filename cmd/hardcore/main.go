@@ -20,31 +20,35 @@ import (
 )
 
 type desktop struct {
-	win                       *mygo.Window
-	verifyIDs                 []int
-	verified, focusCode       bool
-	draft                     llm.Config
-	models                    []string
-	customModel, clearKey     bool
-	theme                     *ui.Theme
-	icons                     map[string]*ui.Bitmap
-	banner, verification, qr  *ui.Bitmap
-	page                      int
-	busy, notice              string
-	failed                    bool
-	cancel                    context.CancelFunc
-	account                   bili.Account
-	mid                       string
-	result                    bili.Result
-	hasResult, logged, manual bool
-	categories                []bili.Category
-	selected                  []string
-	token, code               string
-	config                    llm.Config
-	key                       string
-	history                   []core.Entry
-	question                  bili.Question
-	done                      bool
+	win                           *mygo.Window
+	verifyIDs                     []int
+	verified, focusCode           bool
+	senior, unavailable, advanced bool
+	progress                      string
+	modelStarted, stageStarted    time.Time
+	provider, search              string
+	draft                         llm.Config
+	models                        []string
+	customModel, clearKey         bool
+	theme                         *ui.Theme
+	icons                         map[string]*ui.Bitmap
+	banner, verification, qr      *ui.Bitmap
+	page                          int
+	busy, notice                  string
+	failed                        bool
+	cancel                        context.CancelFunc
+	account                       bili.Account
+	mid                           string
+	result                        bili.Result
+	hasResult, logged, manual     bool
+	categories                    []bili.Category
+	selected                      []string
+	token, code                   string
+	config                        llm.Config
+	key                           string
+	history                       []core.Entry
+	question                      bili.Question
+	done                          bool
 }
 
 func newDesktop() *desktop {
@@ -123,6 +127,7 @@ func (a *desktop) start(label string, exclusive bool, work task) {
 		}
 		a.win.Update(func() {
 			a.busy = ""
+			a.progress = ""
 			a.cancel = nil
 			if apply != nil {
 				apply()
@@ -145,14 +150,25 @@ func (a *desktop) reload() {
 		var result bili.Result
 		var cats []bili.Category
 		var err, errorResult error
+		var senior, blocked bool
 		if logged {
 			account, err = e.B.Account(ctx)
 			if err == nil {
-				cats, err = e.B.Categories(ctx)
+				senior, _ = e.B.SeniorMember(ctx)
+				if !senior {
+					cats, err = e.B.Categories(ctx)
+					if bili.IsUnavailable(err) {
+						blocked = true
+						err = nil
+					}
+				}
 				result, errorResult = e.B.Result(ctx)
 			}
 		}
+		preferred := e.PreferredCategories()
 		return func() {
+			a.senior = senior
+			a.unavailable = blocked
 			a.config = e.Config
 			a.selectEndpoint(e.Config.BaseURL, true)
 			a.logged = logged && account.Level > 0
@@ -164,12 +180,12 @@ func (a *desktop) reload() {
 			a.categories = cats
 			a.selected = nil
 			for _, c := range cats {
-				if slices.Contains(e.Categories, c.Name) && len(a.selected) < 3 {
+				if slices.Contains(preferred, c.Name) && len(a.selected) < 3 {
 					a.selected = append(a.selected, c.Name)
 				}
 			}
 			a.clearCaptcha()
-			if len(a.verifyIDs) > 0 && a.logged && err == nil {
+			if len(a.verifyIDs) > 0 && a.logged && err == nil && !senior && !blocked {
 				a.selected = nil
 				for _, cat := range cats {
 					if slices.Contains(a.verifyIDs, cat.ID) {
@@ -248,9 +264,13 @@ func (a *desktop) selectEndpoint(address string, restore bool) {
 	a.draft = a.config
 	a.draft.APIKey = ""
 	a.draft.BaseURL = address
+	a.provider = providerName(address)
+	a.advanced = false
 	a.resetCatalog()
 	if !restore {
 		a.draft.EnableThinking = false
+		a.draft.ExtraJSON = ""
+		a.draft.ReasoningEffort = "high"
 	}
 	if restore {
 		a.draft.Model = a.config.Model
@@ -259,6 +279,7 @@ func (a *desktop) selectEndpoint(address string, restore bool) {
 
 func (a *desktop) resetCatalog() {
 	a.models = nil
+	a.search = ""
 	a.key = ""
 	a.draft.Model = ""
 	a.customModel = false
@@ -291,6 +312,7 @@ func (a *desktop) fetchModels() {
 		}
 		return func() {
 			a.models = models
+			a.search = ""
 			a.customModel = false
 			if !slices.Contains(models, a.draft.Model) {
 				a.draft.Model = ""
@@ -415,19 +437,31 @@ func (a *desktop) loop(ctx context.Context, e *core.Engine, manual bool, id int6
 		if choice >= 0 && q.ID != id {
 			return show, errors.New("题目已变化，请重新选择")
 		}
-		a.win.Update(func() { show(); a.busy = fmt.Sprintf("第 %d 题 · 正在作答", q.Num) })
+		isAuto := choice < 0
+		a.win.Update(func() {
+			show()
+			a.busy = fmt.Sprintf("第 %d 题 · 正在作答", q.Num)
+			a.progress = ""
+			if isAuto {
+				a.modelStarted = time.Now()
+				a.stageStarted = a.modelStarted
+				a.progress = "正在连接模型服务"
+			}
+		})
 		var entry core.Entry
 		if choice >= 0 {
 			entry, err = e.Submit(ctx, q, choice)
 			choice = -1
 		} else {
-			entry, err = e.Auto(ctx, q)
+			entry, err = e.AutoProgress(ctx, q, func(stage string) {
+				a.win.Update(func() { a.stageStarted = time.Now(); a.progress = stage })
+			})
 		}
 		if err != nil {
 			return nil, err
 		}
 		hist := slices.Clone(e.History)
-		a.win.Update(func() { a.history = hist; a.result.Score = entry.Score; a.busy = "正在取题" })
+		a.win.Update(func() { a.history = hist; a.result.Score = entry.Score; a.busy = "正在取题"; a.progress = "" })
 		if q.Num >= 100 {
 			r, err := e.B.Result(ctx)
 			return func() {

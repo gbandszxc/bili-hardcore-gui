@@ -107,6 +107,10 @@ func (e *Engine) Submit(ctx context.Context, q bili.Question, choice int) (Entry
 }
 
 func (e *Engine) Auto(ctx context.Context, q bili.Question) (Entry, error) {
+	return e.AutoProgress(ctx, q, nil)
+}
+
+func (e *Engine) AutoProgress(ctx context.Context, q bili.Question, progress func(string)) (Entry, error) {
 	if q.Num < 1 || q.Num > 100 {
 		return Entry{}, ErrFinished
 	}
@@ -114,9 +118,12 @@ func (e *Engine) Auto(ctx context.Context, q bili.Question) (Entry, error) {
 	for i, a := range q.Answers {
 		options[i] = a.Text
 	}
-	idx, err := llm.Answer(ctx, e.Config, q.Text, options, e.Categories)
+	idx, err := llm.AnswerWithProgress(ctx, e.Config, q.Text, options, e.Categories, progress)
 	if err != nil {
 		return Entry{}, err
+	}
+	if progress != nil {
+		progress(fmt.Sprintf("已选择 %c，正在提交并核对得分", rune('A'+idx)))
 	}
 	return e.Submit(ctx, q, idx)
 }

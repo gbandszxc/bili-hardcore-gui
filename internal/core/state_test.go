@@ -101,3 +101,22 @@ func TestSessionLock(t *testing.T) {
 	}
 	release()
 }
+
+func TestPreferences(t *testing.T) {
+	dir, old := t.TempDir(), t.TempDir()
+	e, err := openAt(dir, old)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.Categories = []string{"音乐"}
+	if !reflect.DeepEqual(e.PreferredCategories(), []string{"鬼畜", "文史", "知识"}) {
+		t.Fatal(e.PreferredCategories())
+	}
+	if err = e.SavePreferences([]string{"游戏"}); err != nil {
+		t.Fatal(err)
+	}
+	next, err := openAt(dir, old)
+	if err != nil || !reflect.DeepEqual(next.PreferredCategories(), []string{"游戏"}) {
+		t.Fatal(err)
+	}
+}

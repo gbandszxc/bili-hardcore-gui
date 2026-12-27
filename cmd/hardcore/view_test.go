@@ -2,10 +2,12 @@ package main
 
 import (
 	"bili-hardcore-gui/internal/bili"
+	"bili-hardcore-gui/internal/core"
 	"github.com/egoist/mygo/ui"
 	"image/png"
 	"os"
 	"testing"
+	"time"
 )
 
 func fixture() *desktop {
@@ -112,7 +114,7 @@ func TestModelPicker(t *testing.T) {
 	if err := tt.Click("可用模型"); err != nil {
 		t.Fatal(err)
 	}
-	tt.Type("beta")
+	tt.Type("bt ch")
 	tt.Key(0, ui.KeyEnter)
 	if a.draft.Model != "beta-chat" {
 		t.Fatalf("model %q; %q", a.draft.Model, tt.Texts())
@@ -144,5 +146,108 @@ func TestModelPicker(t *testing.T) {
 	}
 	if a.candidate().APIKey != "" || a.draft.Model != "" || len(a.models) > 0 {
 		t.Fatal("custom endpoint retained old state")
+	}
+}
+
+func snap(t *testing.T, tt *ui.Tester, name string) {
+	if path := os.Getenv("GUI_SNAPSHOT"); path != "" {
+		f, err := os.Create(path + "." + name + ".png")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer f.Close()
+		if err = png.Encode(f, tt.Image()); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestMembership(t *testing.T) {
+	a := fixture()
+	a.senior = true
+	a.result.Score = 93
+	a.result.Pass = true
+	a.history = make([]core.Entry, 100)
+	tt := ui.NewTester(a.view, 1080, 756)
+	if !tt.HasText("你已是硬核会员") || tt.HasText("获取验证码") || !tt.HasText("93") {
+		t.Fatal(tt.Texts())
+	}
+	snap(t, tt, "member")
+	a.senior = false
+	a.unavailable = true
+	tt.Frame()
+	if !tt.HasText("试炼暂不可用") || tt.HasText("你已是硬核会员") {
+		t.Fatal(tt.Texts())
+	}
+	a.unavailable = false
+	a.done = true
+	tt.Frame()
+	snap(t, tt, "finished")
+}
+func TestSettingsCompact(t *testing.T) {
+	a := fixture()
+	a.page = 2
+	a.selectEndpoint(magpieURL, false)
+	tt := ui.NewTester(a.view, 900, 640)
+	if err := tt.Click("最高"); err != nil {
+		t.Fatal(err)
+	}
+	if a.draft.ReasoningEffort != "max" || !a.draft.EnableThinking {
+		t.Fatal("incorrect effort")
+	}
+	if err := tt.Click("展开高级设置"); err != nil {
+		t.Fatal(err)
+	}
+	if !a.advanced {
+		t.Fatal("closed")
+	}
+	snap(t, tt, "compact")
+	wide := ui.NewTester(a.view, 1080, 756)
+	snap(t, wide, "advanced")
+	a.usePreset("硅基流动")
+	tt.Frame()
+	if a.draft.Model == "" || a.draft.BaseURL == "" || a.draft.APIKey != "" {
+		t.Fatal("preset")
+	}
+}
+func TestActivity(t *testing.T) {
+	a := fixture()
+	a.question = bili.Question{Num: 14, ID: 14, Text: "《史记》的作者是谁？", Answers: []bili.Answer{{Text: "司马迁"}, {Text: "司马光"}, {Text: "班固"}, {Text: "陈寿"}}}
+	a.progress = "正在请求模型，等待响应"
+	a.busy = "第 14 题 · 正在作答"
+	a.result.Score = 12
+	a.modelStarted = time.Now().Add(-2300 * time.Millisecond)
+	a.stageStarted = a.modelStarted
+	tt := ui.NewTester(a.view, 1080, 756)
+	if !tt.HasText(a.progress) {
+		t.Fatal(tt.Texts())
+	}
+	snap(t, tt, "activity")
+}
+
+func TestPresetAndFuzzySearch(t *testing.T) {
+	a := fixture()
+	a.page = 2
+	a.selectEndpoint(a.config.BaseURL, true)
+	tt := ui.NewTester(a.view, 1080, 756)
+	if err := tt.Click("选择服务商"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click("硅基流动"); err != nil {
+		t.Fatal(err)
+	}
+	if a.draft.Model == "" || a.provider != "硅基流动" || a.draft.BaseURL == a.config.BaseURL {
+		t.Fatal("preset selection failed")
+	}
+	a.draft.Model = "alpha"
+	a.models = []string{"alpha", "deepseek-ai/DeepSeek-V4.1-Flash", "qwen-test"}
+	tt.Frame()
+	if err := tt.Click("可用模型"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Type("DS v4")
+	tt.Key(0, ui.KeyEnter)
+	if a.draft.Model != a.models[1] {
+		t.Fatal("fuzzy selection failed")
 	}
 }
