@@ -193,7 +193,8 @@ func depthPicker(c *ui.Context, busy bool, provider string, cfg *llm.Config, sho
 		}
 		if showFast {
 			ui.Spacer(c)
-			ui.Checkbox(c.Key("fast"), &cfg.EnableFastMode, "快速答题").Disabled(busy)
+			ui.Checkbox(c.Key("fast"), &cfg.EnableFastMode, "快速答题").Disabled(busy).
+				Tooltip("正式答题时，提交答案后会更早加载下一题。\n等待时间从 1.2 秒缩短到 0.5 秒。\n不影响模型回答速度和模拟答题。")
 		}
 	})
 }

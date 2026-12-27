@@ -228,12 +228,12 @@ func (a *desktop) modelActivity(c *ui.Context, model string) {
 				ui.Box(c).Size(3, height).Radius(2).Background(coral)
 			}
 		})
-		label(c, model, 14, red).MaxWidth(220).NoWrap().Bold()
-		ui.Box(c).Grow(1).Height(26).Clip().Justify(ui.Center).Children(func() {
+		label(c, model, 14, red).MaxWidthPercent(40).Bold().SingleLine().TruncateStart().Tooltip(model)
+		ui.Box(c).Grow(1).Basis(0).Height(26).Clip().Justify(ui.Center).Children(func() {
 			if a.preview != "" {
 				label(c, a.preview, 14, ink).SingleLine().TruncateStart()
 			} else {
-				label(c, a.progress, 14, ink).NoWrap().Translate(0, float32(18*math.Max(0, 1-time.Since(a.stageStarted).Seconds()*5)))
+				label(c, a.progress, 14, ink).SingleLine().Translate(0, float32(18*math.Max(0, 1-time.Since(a.stageStarted).Seconds()*5)))
 			}
 		})
 		label(c, fmt.Sprintf("%.1f 秒", elapsed), 13, muted)

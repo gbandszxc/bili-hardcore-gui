@@ -139,7 +139,7 @@ func (a *desktop) replaySummary(c *ui.Context, s core.ReplaySet) {
 			ui.Box(c).FillHeight().WidthPercent(float32(stats.Completed) * 100 / float32(s.Total)).Radius(3).Background(coral)
 		})
 		ui.Row(c).Gap(12).Children(func() {
-			label(c, r.runModel, 14, ink).Bold().SingleLine().Grow(1)
+			label(c, r.runModel, 14, ink).Bold().SingleLine().TruncateStart().Grow(1).Basis(0).Tooltip(r.runModel)
 			label(c, fmt.Sprintf("已完成  %d / %d", stats.Completed, s.Total), 14, green)
 		})
 		if !r.running && r.lastLine != "" {
@@ -168,7 +168,10 @@ func (a *desktop) compareView(c *ui.Context, s core.ReplaySet) {
 				col = muted
 			}
 			ui.Row(c).Gap(10).Children(func() {
-				label(c, name, 14, col).SingleLine().TruncateStart().Grow(1).Basis(0)
+				model := label(c, name, 14, col).SingleLine().TruncateStart().Grow(1).Basis(0)
+				if !header {
+					model.Tooltip(name)
+				}
 				for i, text := range []string{effort, score, avg, total, at} {
 					color := col
 					if !header && i == 1 {
