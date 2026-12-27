@@ -1,16 +1,14 @@
 package core
 
 import (
-	"bili-hardcore-gui/internal/bili"
-	"bili-hardcore-gui/internal/llm"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"golang.org/x/sys/windows"
 	"os"
 	"path/filepath"
-	"time"
-	"unsafe"
+
+	"bili-hardcore-gui/internal/bili"
+	"bili-hardcore-gui/internal/llm"
 )
 
 type Engine struct {
@@ -42,13 +40,16 @@ func openAt(dir, legacy string) (*Engine, error) {
 	var history storedHistory
 	for name, dst := range map[string]any{"auth": &e.Auth, "openai_config": &e.Config, "categories": &e.Categories, "history": &history} {
 		b, err := os.ReadFile(filepath.Join(dir, name+".bin"))
-		if errors.Is(err, os.ErrNotExist) && name != "history" {
-			b, err = os.ReadFile(filepath.Join(legacy, name+".json"))
-		} else if err == nil {
-			b, err = protect(b, false)
-		}
 		if errors.Is(err, os.ErrNotExist) {
-			continue
+			if name == "history" {
+				continue
+			}
+			b, err = os.ReadFile(filepath.Join(legacy, name+".json"))
+			if errors.Is(err, os.ErrNotExist) {
+				continue
+			}
+		} else if err == nil {
+			b, err = e.protect(name, b, false)
 		}
 		if err != nil {
 			return nil, fmt.Errorf("读取 %s 失败：%w", name, err)
@@ -64,35 +65,20 @@ func openAt(dir, legacy string) (*Engine, error) {
 	return e, nil
 }
 
-func protect(b []byte, encrypt bool) ([]byte, error) {
-	if len(b) == 0 {
-		return nil, errors.New("本地文件为空")
-	}
-	in := windows.DataBlob{Size: uint32(len(b)), Data: &b[0]}
-	var out windows.DataBlob
-	var err error
-	if encrypt {
-		err = windows.CryptProtectData(&in, nil, nil, 0, nil, windows.CRYPTPROTECT_UI_FORBIDDEN, &out)
-	} else {
-		err = windows.CryptUnprotectData(&in, nil, nil, 0, nil, windows.CRYPTPROTECT_UI_FORBIDDEN, &out)
-	}
-	if err != nil {
-		return nil, err
-	}
-	defer windows.LocalFree(windows.Handle(unsafe.Pointer(out.Data)))
-	return append([]byte(nil), unsafe.Slice(out.Data, out.Size)...), nil
-}
-
 func (e *Engine) save(name string, value any) error {
 	b, err := json.Marshal(value)
 	if err != nil {
 		return err
 	}
-	b, err = protect(b, true)
+	b, err = e.protect(name, b, true)
 	if err != nil {
 		return err
 	}
-	f, err := os.CreateTemp(e.Dir, "pending-*")
+	return writeStateFile(filepath.Join(e.Dir, name+".bin"), b, replaceFile)
+}
+
+func writeStateFile(dst string, b []byte, publish func(src, dst string) error) error {
+	f, err := os.CreateTemp(filepath.Dir(dst), "pending-*")
 	if err != nil {
 		return err
 	}
@@ -105,14 +91,7 @@ func (e *Engine) save(name string, value any) error {
 	if closeErr != nil {
 		return closeErr
 	}
-	dst := filepath.Join(e.Dir, name+".bin")
-	for attempt := 0; ; attempt++ {
-		err = os.Rename(f.Name(), dst)
-		if attempt >= 5 || !(errors.Is(err, windows.ERROR_ACCESS_DENIED) || errors.Is(err, windows.ERROR_SHARING_VIOLATION)) {
-			return err
-		}
-		time.Sleep((10 * time.Millisecond) << attempt)
-	}
+	return publish(f.Name(), dst)
 }
 
 func (e *Engine) SaveAuth(a bili.Auth) error {
@@ -138,23 +117,10 @@ func (e *Engine) SaveConfig(c llm.Config) error {
 	return nil
 }
 
+var errSessionLocked = errors.New("已有答题任务正在运行，请先暂停该任务")
+
 func Lock(dir string) (func(), error) {
 	return lockFile(dir, "session.lock")
-}
-
-func lockFile(dir, name string) (func(), error) {
-	path, err := windows.UTF16PtrFromString(filepath.Join(dir, name))
-	if err != nil {
-		return nil, err
-	}
-	handle, err := windows.CreateFile(path, windows.GENERIC_WRITE, 0, nil, windows.OPEN_ALWAYS, windows.FILE_ATTRIBUTE_NORMAL, 0)
-	if errors.Is(err, windows.ERROR_SHARING_VIOLATION) {
-		return nil, errors.New("已有答题任务正在运行，请先暂停该任务")
-	}
-	if err != nil {
-		return nil, err
-	}
-	return func() { windows.CloseHandle(handle) }, nil
 }
 
 type storedHistory struct {
@@ -179,7 +145,7 @@ func (e *Engine) TakeChallenge() (string, error) {
 	if err = os.Remove(path); err != nil {
 		return "", err
 	}
-	b, err = protect(b, false)
+	b, err = e.protect("cli_challenge", b, false)
 	if err != nil {
 		return "", err
 	}
@@ -201,7 +167,7 @@ func (e *Engine) PreferredCategories() []string {
 	if err != nil {
 		return defaults
 	}
-	b, err = protect(b, false)
+	b, err = e.protect("preference", b, false)
 	if err != nil {
 		return defaults
 	}

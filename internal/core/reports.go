@@ -40,7 +40,7 @@ func (e *Engine) readReports() ([]ReplayReport, error) {
 	if err != nil {
 		return nil, err
 	}
-	raw, err := protect(data, false)
+	raw, err := e.protect("replays", data, false)
 	if err != nil {
 		return nil, err
 	}

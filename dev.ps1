@@ -12,6 +12,7 @@ Usage: .\dev.ps1 <command>
   fmt             Format Go sources in place
   run             Launch the desktop app from source
   replay          Launch the local replay page from source
+  preview-update  Preview update states offline in a debug build
   cli [args...]   Run dist\hardcore-cli.exe with the supplied arguments
 
 Examples:
@@ -28,7 +29,7 @@ if (!$args.Count -or ($args.Count -eq 1 -and $args[0] -in '-h', '--help', 'help'
     exit 0
 }
 $command = $args[0]
-if ($command -notin 'build', 'test', 'check', 'fmt', 'run', 'replay', 'cli' -or
+if ($command -notin 'build', 'test', 'check', 'fmt', 'run', 'replay', 'preview-update', 'cli' -or
     ($command -ne 'cli' -and $args.Count -gt 1)) {
     [Console]::Error.WriteLine('Invalid command or arguments. Run .\dev.ps1 -h.')
     exit 2
@@ -58,6 +59,7 @@ try {
             'fmt'    { go fmt ./cmd/... ./internal/... }
             'run'    { go run ./cmd/hardcore }
             'replay' { go run ./cmd/hardcore --replay }
+            'preview-update' { go run -tags debug ./cmd/hardcore --preview-update }
             'check'  {
                 $goRoot = go env GOROOT
                 if ($LASTEXITCODE) { exit $LASTEXITCODE }

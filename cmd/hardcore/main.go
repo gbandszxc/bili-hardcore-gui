@@ -13,13 +13,18 @@ import (
 	"github.com/skip2/go-qrcode"
 	"log"
 	"os"
+	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 )
 
 type desktop struct {
+	updater                       updatePanel
+	simulateUpdate                updateJob
 	replay                        replayState
 	localOnly                     bool
 	win                           *mygo.Window
@@ -67,7 +72,22 @@ func newDesktop() *desktop {
 }
 
 func main() {
+	if runtime.GOOS == "linux" && len(os.Args) > 1 && os.Args[1] == "--cli" {
+		exe, err := os.Executable()
+		if err != nil {
+			log.Fatal("无法定位应用目录：", err)
+		}
+		cli := filepath.Join(filepath.Dir(exe), "hardcore-cli")
+		log.Fatal(syscall.Exec(cli, append([]string{cli}, os.Args[2:]...), os.Environ()))
+	}
 	a := newDesktop()
+	content := ui.View(a.view)
+	if len(os.Args) == 2 && os.Args[1] == "--preview-update" {
+		if previewUpdate == nil {
+			os.Exit(2)
+		}
+		content = previewUpdate(a)
+	}
 	if len(os.Args) == 2 && os.Args[1] == "--replay" {
 		a.page = replayPage
 	}
@@ -82,7 +102,7 @@ func main() {
 		a.manual = true
 	}
 	mygo.App.WhenReady(func() {
-		a.win = mygo.NewWindow(mygo.WindowOptions{Title: "硬核试炼", Width: 1080, Height: 756, MinWidth: 900, MinHeight: 640, Content: ui.View(a.view)})
+		a.win = mygo.NewWindow(mygo.WindowOptions{Title: "硬核试炼", Width: 1080, Height: 756, MinWidth: 900, MinHeight: 640, Content: content})
 		a.win.OnClose(func(event *mygo.CloseEvent) {
 			if a.requestExit() {
 				event.PreventDefault()
@@ -100,6 +120,9 @@ func main() {
 				a.cancel()
 			}
 		})
+		if a.simulateUpdate != nil {
+			return
+		}
 		if a.page == replayPage {
 			a.loadLocalReplay()
 		} else {
@@ -118,7 +141,7 @@ type change func()
 type task func(context.Context, *core.Engine) (change, error)
 
 func (a *desktop) start(label string, exclusive bool, work task) {
-	if a.busy != "" {
+	if a.busy != "" || a.updater.open {
 		return
 	}
 	ctx, cancel := context.WithCancel(context.Background())

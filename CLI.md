@@ -4,7 +4,15 @@ CLI 与桌面应用共用本机配置和答题记录。请先在 GUI 中填写�
 
 ## 快速使用
 
-在两个可执行文件所在的目录使用 PowerShell。源码用户先在仓库根目录运行 `.\build.ps1`，再进入 `dist`。
+各安装包都包含 CLI。下文使用 Windows PowerShell 示例，其他平台替换程序路径即可，子命令和参数相同。
+
+| 平台 | 示例 |
+| --- | --- |
+| Windows | 在安装目录运行 `.\hardcore-cli.exe status` |
+| macOS | `/Applications/Hardcore.app/Contents/Resources/hardcore-cli status` |
+| Linux | `./bili-hardcore-gui-v1.2.3-linux-x64.AppImage --cli status`，请换成实际文件名 |
+
+Windows 源码用户先在仓库根目录运行 `.\build.ps1`，再进入 `dist`。
 
 ```powershell
 .\hardcore-cli.exe status

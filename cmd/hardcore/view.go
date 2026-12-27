@@ -145,16 +145,18 @@ func (a *desktop) view(c *ui.Context) {
 					model = "尚未配置"
 				}
 				if a.page == replayPage {
-					label(c, "模拟仅调用模型服务，可能产生费用。正式成绩和模型设置保持不变。", 13, muted)
+					label(c, "模拟仅调用模型服务，可能产生费用。正式成绩和模型设置保持不变。", 13, muted).Grow(1).Basis(0).MaxLines(2)
 				} else {
-					label(c, "当前模型   "+model, 13, muted)
+					label(c, "当前模型   "+model, 13, muted).Grow(1).Basis(0).SingleLine()
 				}
-				ui.Spacer(c)
 				if a.page == replayPage {
 					small(c, "刷新对比", false, a.refreshReports)
 				} else if !(a.page == 0 && (a.senior || a.unavailable)) {
 					small(c, "同步状态", false, a.reload)
 				}
+			}
+			if len(a.verifyIDs) == 0 {
+				a.updateControls(c)
 			}
 		})
 	})
@@ -342,6 +344,8 @@ func (a *desktop) confirmations(c *ui.Context) {
 		switch {
 		case len(a.verifyIDs) > 0:
 			msg = "退出将取消本次验证，命令行会停止等待。"
+		case a.updater.open && a.updater.release != nil && a.cancel != nil:
+			msg = "退出将中断本次更新。"
 		case a.page == replayPage && a.replay.running:
 			msg = "退出将停止模拟，未完成的结果可能无法保存。"
 		case a.busy != "" && a.question.ID != 0:
@@ -357,6 +361,9 @@ func (a *desktop) confirmations(c *ui.Context) {
 			a.exiting = true
 			if a.cancel != nil {
 				a.cancel()
+				if a.updater.open {
+					return
+				}
 			}
 			if a.win != nil {
 				mygo.App.Quit()
@@ -366,5 +373,7 @@ func (a *desktop) confirmations(c *ui.Context) {
 		if ui.AlertDialogWith(c, &a.askLogout, "确定退出登录？", "仅退出本应用的哔哩哔哩账号，重新登录需要扫码。", ui.AlertButton{Label: "保持登录"}, ui.AlertButton{Label: "退出账号", Destructive: true}) == 1 {
 			a.logout()
 		}
+	} else if a.updater.open {
+		a.updateDialog(c)
 	}
 }

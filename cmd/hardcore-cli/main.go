@@ -14,6 +14,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -455,6 +456,22 @@ func (c *cli) result(ctx context.Context, status, message string) error {
 	return c.emit(status, message, r)
 }
 
+func desktopPath(dir string) string {
+	switch runtime.GOOS {
+	case "windows":
+		return filepath.Join(dir, "Hardcore.exe")
+	case "darwin":
+		if filepath.Base(dir) == "Resources" && filepath.Base(filepath.Dir(dir)) == "Contents" {
+			return filepath.Join(filepath.Dir(dir), "MacOS", "Hardcore")
+		}
+	case "linux":
+		if _, err := os.Stat(filepath.Join(dir, "Hardcore")); errors.Is(err, os.ErrNotExist) {
+			return filepath.Join(dir, "hardcore")
+		}
+	}
+	return filepath.Join(dir, "Hardcore")
+}
+
 func (c *cli) verify(ctx context.Context, ids []int) error {
 	exe, err := os.Executable()
 	if err != nil {
@@ -464,7 +481,7 @@ func (c *cli) verify(ctx context.Context, ids []int) error {
 	for i, id := range ids {
 		parts[i] = strconv.Itoa(id)
 	}
-	cmd := exec.CommandContext(ctx, filepath.Join(filepath.Dir(exe), "Hardcore.exe"), "--verify", strings.Join(parts, ","))
+	cmd := exec.CommandContext(ctx, desktopPath(filepath.Dir(exe)), "--verify", strings.Join(parts, ","))
 	return c.waitVerification(ctx, cmd)
 }
 
@@ -473,7 +490,7 @@ func (c *cli) waitVerification(ctx context.Context, cmd *exec.Cmd) error {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		return errors.New("无法启动验证窗口，请将 Hardcore.exe 和 CLI 放在同一目录")
+		return errors.New("无法启动验证窗口，请检查桌面程序路径：" + cmd.Path)
 	}
 
 	if err := c.emit("verification_pending", "请本人在桌面窗口中完成验证", nil); err != nil {

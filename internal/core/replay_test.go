@@ -131,7 +131,7 @@ func TestReplayMixedModesWithoutMutations(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	raw, err := protect(encrypted, false)
+	raw, err := e.protect("replays", encrypted, false)
 	if err != nil {
 		t.Fatal(err)
 	}

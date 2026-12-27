@@ -36,10 +36,16 @@ func TestUsageDoesNotEchoSecret(t *testing.T) {
 	}
 }
 
-func TestCLIState(t *testing.T) {
+func isolateCLIState(t *testing.T) {
+	t.Helper()
 	dir := t.TempDir()
-	t.Setenv("APPDATA", dir)
-	t.Setenv("USERPROFILE", dir)
+	for _, key := range []string{"APPDATA", "USERPROFILE", "HOME", "XDG_CONFIG_HOME"} {
+		t.Setenv(key, dir)
+	}
+}
+
+func TestCLIState(t *testing.T) {
+	isolateCLIState(t)
 	for _, tt := range []struct {
 		command, status string
 		exit            int
@@ -67,10 +73,7 @@ func (f transport) RoundTrip(r *http.Request) (*http.Response, error) {
 }
 
 func TestOfflineQuiz(t *testing.T) {
-
-	dir := t.TempDir()
-	t.Setenv("APPDATA", dir)
-	t.Setenv("USERPROFILE", dir)
+	isolateCLIState(t)
 	e, err := core.Open()
 	if err != nil {
 		t.Fatal(err)
@@ -217,9 +220,7 @@ func TestFakeGUI(t *testing.T) {
 }
 
 func TestVerifyWait(t *testing.T) {
-	dir := t.TempDir()
-	t.Setenv("APPDATA", dir)
-	t.Setenv("USERPROFILE", dir)
+	isolateCLIState(t)
 	e, err := core.Open()
 	if err != nil {
 		t.Fatal(err)
@@ -254,9 +255,7 @@ func TestVerifyWait(t *testing.T) {
 }
 
 func TestCLIModels(t *testing.T) {
-	dir := t.TempDir()
-	t.Setenv("APPDATA", dir)
-	t.Setenv("USERPROFILE", dir)
+	isolateCLIState(t)
 	e, err := core.Open()
 	if err != nil {
 		t.Fatal(err)

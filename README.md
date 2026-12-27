@@ -1,6 +1,6 @@
 # 硬核试炼
 
-一个用 Go 和 [MyGo Native UI](https://mygo.run/zh/docs) 写的 B 站硬核会员答题工具，支持 Windows x64，带桌面界面和给 Agent 用的命令行。
+一个用 Go 和 [MyGo Native UI](https://mygo.run/zh/docs) 写的 B 站硬核会员答题工具，支持 Windows、macOS 和 Linux，带桌面界面和给 Agent 用的命令行。
 
 先谢谢 [Karben233/bili-hardcore](https://github.com/Karben233/bili-hardcore)。今年再用时碰到了接口报错，看起来原项目也有段时间没更新了。正好赶上圣诞节 Codex 额度重置，就想着顺手修一修。
 
@@ -13,7 +13,21 @@
 - **模拟答题**　用同一组历史题比较模型的表现和耗时，不向 B 站提交。当前账号在本机至少要有一条真实试炼记录。缺少选项的旧题按简答文字匹配，原错题只计时。
 - **Agent CLI**　查询进度、接手续答、逐题提交和模拟对比都能走命令行，结果逐行输出 JSON。扫码、验证码和密钥由本人处理。详见 [CLI 使用说明](CLI.md)。
 
-## 运行
+## 安装与更新
+
+从 [GitHub Releases](https://github.com/gbandszxc/bili-hardcore-gui/releases/latest) 选择安装包。每个包都包含桌面应用和 CLI。
+
+| 系统 | 架构 | 安装方式 |
+| --- | --- | --- |
+| Windows | x64、ARM64 | 运行对应的 NSIS 安装程序 `-setup.exe` |
+| macOS | ARM64、Universal | 打开 DMG，将 Hardcore.app 拖入「应用程序」。Intel Mac 选择 Universal |
+| Linux | x86_64 | 将 AppImage 保存在可写目录，授予执行权限后启动。桌面需要 GTK 3 |
+
+点窗口底部的「检查更新」查看同一平台、同一架构的新版。Universal 版会继续使用 Universal 包。确认后在应用内下载，可查看进度和速度，也可中途取消。校验通过后，Windows 会打开安装向导，macOS 和 Linux 会替换应用并重新启动。安装目录需要可写。旁边的 GitHub 图标可以单独打开源码仓库。
+
+正式试炼使用非官方接口，需要 Lv.6 账号。自动答题和模拟会把题目发送给选定的模型服务，可能产生费用。登录信息、模型配置和答题记录保存在本机。Windows 沿用 DPAPI 加密。macOS 和 Linux 使用 AES-256-GCM，密钥位于用户配置目录的 `BiliHardcoreGUI/state.key`，权限为 `0600`。请妥善保护整个目录，丢失密钥无法恢复已有数据，能够读取密钥和数据的人也能解密。
+
+## 本地开发
 
 在 Windows 上安装 Go，在项目根目录用 PowerShell 构建并启动。
 
@@ -24,6 +38,14 @@
 
 两个可执行文件请放在一起，方便 CLI 唤起验证窗口。更多开发命令见 `.\dev.ps1 -h`。
 
-正式试炼使用非官方接口，需要 Lv.6 账号。自动答题和模拟会把题目发送给选定的模型服务，可能产生费用。登录信息、模型配置和答题记录保存在本机，使用 Windows DPAPI 加密。
+用 `.\dev.ps1 preview-update` 离线预览检查更新、下载进度、取消和失败重试。也可运行 `go run -tags debug ./cmd/hardcore --preview-update`。预览不会读取账号配置、联网或安装软件。普通源码构建的版本为 `v0.0.0`。
+
+## 发版
+
+[Release 工作流](.github/workflows/release.yml) 在推送 `vX.Y.Z` 稳定版标签时触发。五个任务分别测试并打包，全部通过后，发布任务用仓库 Actions Secret `MYGO_UPDATE_PRIVATE_KEY` 中的 Base64 Ed25519 私钥签署 `update.json`，与五个安装包一起上传，上传完毕后公开 Release。私钥必须与 [内置更新公钥](internal/update/manifest.go) 配对，请勿提交到仓库。Windows 未配置 Authenticode，macOS 使用临时签名，未做 Apple 公证。
+
+更新检查直接读取 GitHub 网页地址 `/releases/latest/download/update.json`，不依赖 GitHub API。客户端先验证清单签名，再比较版本号，最后按清单校验下载文件的字节数和 SHA-256。第一个包含签名清单的正式版发布前，检查时会提示暂未提供更新文件。
+
+本地打包使用 PowerShell 7.4 及以上版本和 `go.mod` 指定的 Go 工具链。例如，在 Windows 上运行 `.\packaging\build.ps1 -Target windows-x64 -Version v1.2.3`。其他目标为 `windows-arm64`、`macos-arm64`、`macos-universal`、`linux-x64`。DMG 在 macOS 上制作，AppImage 在 Linux 上制作。打包脚本独立使用 MyGo CLI v1.0.0-beta.17，应用运行库保持 v0.11.1。
 
 [MIT 许可](LICENSE)

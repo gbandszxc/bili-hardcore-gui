@@ -28,6 +28,7 @@ Desktop.ini
 .bili-hardcore/
 BiliHardcoreGUI/
 *.bin
+*.key
 session.lock
 replay.lock
 pending-*
