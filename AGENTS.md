@@ -4,7 +4,7 @@
 
 桌面端使用 Go 和 MyGo Native UI，支持 Windows、macOS 和 Linux。
 
-MyGo 是 AI Native 框架。查阅最新写法时，优先从 [官方中文文档](https://mygo.run/zh/docs) 按主题浏览，或在 [llms.txt](https://mygo.run/llms.txt) 中按组件名或功能查找对应的 Markdown 文档。
+优先从 [官方中文文档](https://mygo.run/zh/docs) 按主题浏览，或在 [llms.txt](https://mygo.run/llms.txt) 中按组件名或功能查找对应的 Markdown 文档。
 
 | 文档路径 | 作用 | 更新时机 |
 | --- | --- | --- |
